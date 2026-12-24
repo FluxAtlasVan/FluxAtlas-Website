@@ -45,17 +45,19 @@ photo.src = here("sample/photo.jpg");
 
 // The workbench ----------------------------------------------------------------------------
 
-const frames = {}; // "sample" and "own" are kept apart, so looking at the example never loses work
-const titles = { sample: "Example: Cavendish, 2008 and 2020", own: "Your comparison. Files stay on this computer." };
+const frames = {}; // the examples and "own" are kept apart, so looking at the example never loses work
+const titles = { sample: "Example: Cavendish, 2008 and 2020", own: "Your comparison. Files stay on this computer.",
+  undercut: "Example: a made-up undercut bank in 3D. Not a real place" };
+const pages = { sample: "../index.html?sample=cavendish", undercut: "../index.html?sample=undercut", own: "../index.html" };
 let cameFrom;
 
-function openWorkbench(kind, files = []) {
+function openWorkbench(kind, files = [], compare3d = false) {
   cameFrom = document.activeElement;
   for (const frame of Object.values(frames)) frame.hidden = true;
   if (!frames[kind]) {
     const frame = document.createElement("iframe");
     frame.title = "FluxAtlas workbench";
-    frame.src = here(kind === "sample" ? "../index.html?sample=cavendish" : "../index.html");
+    frame.src = here(pages[kind]);
     frame.ready = new Promise((resolve) => {
       window.addEventListener("message", ({ origin, source, data }) => {
         if (origin === location.origin && source === frame.contentWindow && data === "fluxatlas-ready") resolve();
@@ -70,7 +72,7 @@ function openWorkbench(kind, files = []) {
   $("#workbench").hidden = false;
   document.body.classList.add("locked");
   $("#close").focus();
-  if (files.length) frame.ready.then(() => frame.contentWindow.postMessage({ fluxatlasFiles: files }, location.origin));
+  if (files.length) frame.ready.then(() => frame.contentWindow.postMessage({ fluxatlasFiles: files, compare3d }, location.origin));
 }
 
 function closeWorkbench() {
@@ -95,14 +97,29 @@ function take(list) {
   if (project || scans) openWorkbench("own", files);
 }
 
+// The 3D box needs two scans. Some people will add them one at a time.
+let waiting = [];
+function takePair(list) {
+  const files = [...waiting, ...list];
+  const scans = files.every(({ name }) => /\.las$/i.test(name));
+  const ready = scans && files.length === 2;
+  waiting = scans && files.length === 1 ? files : [];
+  $("#drop-3d-message").textContent = ready ? "" : waiting.length
+    ? `${files[0].name} is ready. Now add the scan from the other day.` : "Please choose two .las files.";
+  if (ready) openWorkbench("own", files, true);
+}
+
+$("#files-3d").addEventListener("change", ({ target }) => { takePair(target.files); target.value = ""; });
 $("#files").addEventListener("change", ({ target }) => { take(target.files); target.value = ""; });
 // Dropping anywhere works, and a missed drop does not make the browser leave the page.
-window.addEventListener("dragover", (event) => { event.preventDefault(); $("#drop").classList.add("over"); });
-window.addEventListener("dragleave", (event) => { if (!event.relatedTarget) $("#drop").classList.remove("over"); });
+function light(box) { for (const id of ["drop", "drop-3d"]) $(`#${id}`).classList.toggle("over", id === box); }
+const under = (event) => (event.target.closest?.("#drop-3d") ? "drop-3d" : "drop");
+window.addEventListener("dragover", (event) => { event.preventDefault(); light(under(event)); });
+window.addEventListener("dragleave", (event) => { if (!event.relatedTarget) light(); });
 window.addEventListener("drop", (event) => {
   event.preventDefault();
-  $("#drop").classList.remove("over");
-  if (event.dataTransfer.files.length) take(event.dataTransfer.files);
+  light();
+  if (event.dataTransfer.files.length) (under(event) === "drop-3d" ? takePair : take)(event.dataTransfer.files);
 });
 
 // The globe --------------------------------------------------------------------------------

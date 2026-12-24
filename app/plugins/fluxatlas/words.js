@@ -72,3 +72,12 @@ export function refusalEmail(result) {
     "No scan, file name or location is included."].join("\r\n");
   return `mailto:${EMAIL}?subject=${encodeURIComponent("A scan that was refused")}&body=${encodeURIComponent(body)}`;
 }
+
+// What the 3D comparison found, in one or two sentences.
+export function comparisonWords({ compared, changed, most_lost_m, most_gained_m }) {
+  const percent = (share) => (share > 0 && share < 0.01 ? "under 1%" : `${Math.round(100 * share)}%`);
+  const most = [most_lost_m && `${(100 * most_lost_m).toFixed(0)} cm lost`, most_gained_m && `${(100 * most_gained_m).toFixed(0)} cm gained`]
+    .filter(Boolean).join(", and ");
+  return (changed ? `Clear change on ${percent(changed)} of the surface. At most about ${most}.` : "No clear change.") +
+    (compared < 0.95 ? ` ${percent(1 - compared)} of the first scan could not be compared, because the later scan has no matching surface within 2 m.` : "");
+}

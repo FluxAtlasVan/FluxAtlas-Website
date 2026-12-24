@@ -76,3 +76,39 @@ export function drawSection(container, { distance_m, before_m, after_m }) {
   show(null);
   container.append(legend, svg, readout);
 }
+
+// Both dates' own points near a line, at the same scale across and up, so that an undercut keeps its shape.
+// first and later are flat pairs of distance along the line and height, in metres.
+export function drawSlice(container, { first, later }) {
+  const [distances, heights] = [0, 1].map((k) => [first, later].flatMap((list) => [...list].filter((_, i) => i % 2 === k)));
+  const least = (list) => list.reduce((a, b) => Math.min(a, b));
+  const most = (list) => list.reduce((a, b) => Math.max(a, b));
+  const [left, right, low, high] = [least(distances), most(distances), least(heights) - 0.1, most(heights) + 0.1];
+  const scale = (WIDTH - LEFT - RIGHT) / Math.max(right - left, (high - low) / 1.2); // pixels in a metre
+  const bottom = TOP + (high - low) * scale;
+  const x = (d) => LEFT + (d - left) * scale;
+  const y = (h) => TOP + (high - h) * scale;
+  const svg = element("svg", { viewBox: `0 0 ${WIDTH} ${bottom + BOTTOM}`, role: "img",
+    "aria-label": "True cross-section along the line, first scan and later scan" });
+  for (const h of ticks(low, high, 4)) {
+    svg.append(element("line", { class: "grid", x1: LEFT, x2: WIDTH - RIGHT, y1: y(h), y2: y(h) }),
+      element("text", { x: LEFT - 5, y: y(h) + 4, "text-anchor": "end" }, String(h)));
+  }
+  for (const d of ticks(left, right, 5)) {
+    svg.append(element("text", { x: x(d), y: bottom + 14, "text-anchor": "middle" }, String(d)));
+  }
+  svg.append(element("text", { x: (LEFT + WIDTH - RIGHT) / 2, y: bottom + BOTTOM - 3, "text-anchor": "middle" },
+    "Metres along the line"));
+  const legend = document.createElement("p");
+  legend.className = "fluxatlas-legend";
+  for (const [name, label, list] of [["before", "First scan", first], ["after", "Later scan", later]]) {
+    let dots = "";
+    for (let i = 0; i < list.length; i += 2) dots += `M${x(list[i]).toFixed(1)} ${y(list[i + 1]).toFixed(1)}h0`;
+    svg.append(element("path", { class: `${name} dots`, d: dots }));
+    const item = document.createElement("span");
+    item.className = name;
+    item.textContent = label;
+    legend.append(item);
+  }
+  container.replaceChildren(legend, svg);
+}

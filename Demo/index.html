@@ -11,7 +11,7 @@
     }</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FluxAtlas: measure what the land has lost</title>
-  <meta name="description" content="Compare iPhone LiDAR scans of a bank, bluff or shoreline in your browser. Get retreat and volume with a margin of error.">
+  <meta name="description" content="Compare iPhone, drone or aircraft LiDAR scans of a bank, bluff or shoreline in your browser. Get retreat and volume with a margin of error.">
   <link rel="icon" href="/app/favicon.png">
   <link rel="stylesheet" href="/app/welcome/maplibre/maplibre-gl.css">
   <link rel="stylesheet" href="/app/welcome/welcome.css">
@@ -33,7 +33,7 @@
   <main id="top">
     <section class="intro">
       <h1>Measure what the land has lost.</h1>
-      <p>Compare iPhone LiDAR scans of the same bank, bluff or shoreline. Get retreat and volume with a
+      <p>Compare iPhone, drone or aircraft LiDAR scans of the same bank, bluff or shoreline. Get retreat and volume with a
         margin of error, or a clear reason why not. Your scans stay on your computer.</p>
     </section>
 
@@ -118,11 +118,23 @@
           <strong>Drop one or two scans here</strong>
           <span>or click to choose. Georeferenced .las files from any scanning app, or a saved .fluxatlas
             project.</span>
-          <span id="drop-message" role="status"></span>
+          <span class="drop-message" id="drop-message" role="status"></span>
           <span class="promise"><strong>Your scans never leave your computer.</strong>
             <span>They are read and measured right here in your browser. If you choose to search for public lidar, the
               government catalogues see roughly where you are looking, but never the scan.</span></span>
         </label>
+        <div class="drop-more">
+        <label class="drop drop-3d" id="drop-3d">
+          <input type="file" id="files-3d" accept=".las" multiple>
+          <em class="tag">Experimental</em>
+          <strong>Drop two phone scans for a 3D comparison</strong>
+          <span>For undercut and overhanging banks. Two .las files of the same place, from different days. Both must have
+            seen under the edge.</span>
+          <span class="drop-message" id="drop-3d-message" role="status"></span>
+          <span>Same steps, same promise: your scans never leave your computer.</span>
+        </label>
+        <p><button class="button plain small" type="button" data-open="undercut">Try it on a made-up undercut bank</button></p>
+        </div>
         <ol class="steps">
           <li><strong>Choose what to compare with.</strong> Your own survey, your first scan, or public lidar
             found for you in Canada and the United States.</li>
@@ -164,18 +176,19 @@
         </div>
         <div>
           <h3>What it cannot see</h3>
-          <p>Even sinking of the whole scan, because alignment removes it. Material lost from under an
-            overhang. Ground hidden by plants or snow.</p>
+          <p>Even sinking of the whole scan, because alignment removes it. Ground hidden by plants or
+            snow. Material lost from under an overhang, unless you use the experimental 3D comparison.</p>
         </div>
         <div>
           <h3>Where your data goes</h3>
-          <p>Scans are read and measured in this browser, and never uploaded. If you search for public
-            terrain or explore the globe, those map providers can see which area you look at.</p>
+          <p>Scans are read and measured in your browser, on your computer. Your data is never uploaded. If you search for
+            public terrain or explore the globe, those map providers can see which area you look at.</p>
         </div>
       </div>
       <h3 class="works-title">What you can compare</h3>
       <table class="works">
         <tr><th>Phone scans with each other</th><td>Works now, for change between your own dates</td></tr>
+        <tr><th>Two phone scans in 3D, under overhangs too</th><td>Experimental. Distances only, tested on made-up banks</td></tr>
         <tr><th>A phone scan with public lidar</th><td>Works now, in much of Canada and the United States</td></tr>
         <tr><th>A phone scan with a drone or survey height map</th><td>Works now, from a GeoTIFF file</td></tr>
         <tr><th>Satellite maps</th><td>For context on the globe. Too coarse to measure one bank</td></tr>

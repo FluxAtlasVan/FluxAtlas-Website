@@ -2,12 +2,14 @@
 import { EARLIEST, dateFromName, isPossible, today } from "./dates.js";
 import { Drawer, SiteMap } from "./map.js";
 import { download, openReport } from "./report.js";
-import { drawSection } from "./section.js";
+import { drawSection, drawSlice } from "./section.js";
 import { RELIEF, SATELLITE, STREETS, depth, depthTile, landColours, reliefTile, structuresIn } from "./surroundings.js";
-import { EMAIL, refusalEmail } from "./words.js";
+import { openView } from "./view3d.js";
+import { EMAIL, comparisonWords, refusalEmail } from "./words.js";
 
 const PANEL = `
   <div class="fluxatlas">
+    <p class="fluxatlas-note" data-part="guide"></p>
     <section>
       <label>Open a saved project <input name="project" type="file" accept=".fluxatlas"></label>
       <p data-part="project-info"></p>
@@ -113,6 +115,21 @@ const PANEL = `
         the site.</p>
     </section>
 
+    <section data-part="three" hidden>
+      <h3>6. Compare in 3D <span class="fluxatlas-tag">Experimental</span></h3>
+      <p>The map above has one height for each spot, so it cannot see under an overhang. This compares the whole
+        surface of two phone scans, undercuts included.</p>
+      <p class="fluxatlas-warning" data-part="three-needs">This needs two phone scans. Choose your first scan as the baseline.</p>
+      <button type="button" data-action="compare3d">Compare in 3D</button>
+      <p data-part="three-result"></p>
+      <button type="button" data-action="slice3d">Draw a line for a true cross-section</button>
+      <p data-part="slice-info"></p>
+      <div class="fluxatlas-section" data-part="slice"></div>
+      <p class="fluxatlas-small">It gives distances, not volumes. It has only been tested on made-up banks, so check it
+        against a tape measure before you rely on it. It cannot see even sinking of the whole scan, or ground that
+        plants hide or the phone missed. It is not kept in a saved project or a report yet.</p>
+    </section>
+
     <section>
       <p class="fluxatlas-small">Limits are provisional. Files stay on this computer. Built on
         <a href="GEOLIBRE-LICENSE.txt" target="_blank">GeoLibre (MIT licence)</a>.</p>
@@ -212,7 +229,8 @@ export function render(container, app) {
   // Not filled, because that would tint the change colours inside it.
   const areaDrawer = new Drawer(site, "volume", { colour: "#7c3aed", fill: 0, single: true, onChange: () => measured(areaDrawer) });
   const lineDrawer = new Drawer(site, "line", { colour: "#7c3aed", line: true, onChange: () => measured(lineDrawer) });
-  const measurers = [areaDrawer, lineDrawer];
+  const sliceDrawer = new Drawer(site, "slice", { colour: "#0f766e", line: true, onChange: () => sliced() });
+  const measurers = [areaDrawer, lineDrawer, sliceDrawer];
   const state = { busy: false, scan: null, baseline: null, sources: [], measured: new Map(), results: {}, saved: null, checked: null, pictures: {} };
 
   const helper = new Helper(({ progress, stage }) => {
@@ -269,12 +287,19 @@ export function render(container, app) {
     button("align").disabled = state.busy || drawing || measuring || needed() !== "";
     part("needed").textContent = needed();
     part("first-day").hidden = !state.baseline?.relative_only;
-    button("volume").disabled = state.busy || drawing || lineDrawer.corners !== null;
+    const others = (mine) => state.busy || drawing || measurers.some((one) => one !== mine && one.corners);
+    const phones = Boolean(state.scan && state.baseline?.relative_only);
+    part("three-needs").hidden = phones;
+    button("compare3d").disabled = measuring || others() || !phones;
+    button("compare3d").textContent = state.three ? "Open the 3D view" : "Compare in 3D";
+    button("slice3d").disabled = others(sliceDrawer) || !phones;
+    button("slice3d").textContent = sliceDrawer.corners ? "Cancel" : "Draw a line for a true cross-section";
+    button("volume").disabled = others(areaDrawer);
     const something = Boolean(state.results.volume || (state.results.retreat && !state.results.retreat.no_edge));
     button("report").disabled = state.busy || drawing || measuring || !something;
     part("report-needs").hidden = something;
     button("save").disabled = state.busy || drawing || measuring;
-    button("retreat").disabled = state.busy || drawing || areaDrawer.corners !== null;
+    button("retreat").disabled = others(lineDrawer);
     button("volume").textContent = areaDrawer.corners ? "Finish this area" : "Outline an area for volume";
     button("retreat").textContent = lineDrawer.corners ? "Cancel" : "Draw a line across an edge";
     button("draw").textContent = drawing ? "Finish this area" : "Draw an area";
@@ -315,8 +340,9 @@ export function render(container, app) {
 
   function forgetResult() {
     part("result").hidden = true;
-    part("measure").hidden = true;
-    for (const name of ["volume", "volume-notes", "retreat", "retreat-notes", "section"]) part(name).replaceChildren();
+    part("measure").hidden = part("three").hidden = true;
+    state.three = null;
+    for (const name of ["volume", "volume-notes", "retreat", "retreat-notes", "section", "three-result", "slice-info", "slice"]) part(name).replaceChildren();
     state.measured.clear();
     state.results = {};
     state.checked = null;
@@ -336,6 +362,26 @@ export function render(container, app) {
     const keep = (show) => (result) => { state.results[kind] = result; show(result); };
     if (kind === "volume") step("volume", "Measuring the volume", { area: shape }, keep(showVolume));
     else step("retreat", "Measuring along the line", { line: shape }, keep(showRetreat));
+  }
+
+  function compare3d() {
+    if (state.three) return openView(state.three);
+    return step("compare3d", "Comparing in 3D", {}, (result) => {
+      state.three = result;
+      part("three-result").textContent = comparisonWords(result);
+      openView(result);
+    });
+  }
+
+  function sliced() {
+    refresh();
+    const [shape] = sliceDrawer.shapes;
+    if (!shape || sliceDrawer.corners || state.measured.get(sliceDrawer) === shape) return;
+    state.measured.set(sliceDrawer, shape);
+    step("slice3d", "Cutting through both scans", { line: shape }, (result) => {
+      part("slice-info").textContent = "Points of both scans within 10 cm of the line, at true scale.";
+      drawSlice(part("slice"), result);
+    });
   }
 
   function showVolume({ net_m3, range_m3, area_m2, covered, steep }) {
@@ -375,6 +421,8 @@ export function render(container, app) {
 
   function forgetScan() {
     state.scan = null;
+    state.want3d = false;
+    part("guide").textContent = "";
     forgetBaseline();
     drawer.reset();
     site.hide("scan");
@@ -509,13 +557,17 @@ export function render(container, app) {
   button("draw").addEventListener("click", () => (drawer.corners ? drawer.finish() : drawer.start()));
   button("clear").addEventListener("click", () => drawer.reset());
   button("volume").addEventListener("click", () => (areaDrawer.corners ? areaDrawer.finish() : areaDrawer.start()));
+  button("compare3d").addEventListener("click", compare3d);
+  button("slice3d").addEventListener("click", () => (sliceDrawer.corners ? sliceDrawer.cancel() : sliceDrawer.start()));
   button("retreat").addEventListener("click", () => (lineDrawer.corners ? lineDrawer.cancel() : lineDrawer.start()));
   input("whole").addEventListener("change", () => { drawer.cancel(); forgetResult(); refresh(); });
 
   button("align").addEventListener("click", () => {
     forgetResult();
     const areas = input("whole").checked ? null : drawer.shapes;
-    step("align", "Aligning and checking", { areas }, showResult);
+    step("align", "Aligning and checking", { areas }, showResult).then(() => {
+      if (state.want3d && state.checked) return compare3d();
+    });
   });
 
   function showResult(result) {
@@ -548,7 +600,7 @@ export function render(container, app) {
     drawRamp();
     part("loss").textContent = `${result.change_scale_m} m lost`;
     part("gain").textContent = `${result.change_scale_m} m gained`;
-    part("measure").hidden = false;
+    part("measure").hidden = part("three").hidden = false;
   }
 
   const shapesNow = () => ({ volume: areaDrawer.shapes[0], retreat: lineDrawer.shapes[0] });
@@ -616,12 +668,21 @@ export function render(container, app) {
   async function receive({ origin, source, data }) {
     if (origin !== location.origin || source !== window.parent || !Array.isArray(data?.fluxatlasFiles)) return;
     const files = data.fluxatlasFiles;
+    await compareFiles(files, data.compare3d === true);
+  }
+
+  async function compareFiles(files, in3d) {
     if (files.length === 1) return choose(/\.fluxatlas$/i.test(files[0].name) ? "project" : "scan", files[0]);
     // Two scans: the one from the earlier day is the baseline.
     const days = files.map(({ name }) => dateFromName(name));
     const [first, later] = days[0] && days[1] && days[0] > days[1] ? [files[1], files[0]] : files;
     await choose("scan", later);
     if (!state.scan) return;
+    if (in3d) {
+      state.want3d = true;
+      part("guide").textContent = "For a 3D comparison: check both days, outline ground that has not moved (step 3), " +
+        "then press Align scan. If it passes, the 3D view opens by itself.";
+    }
     await choose("first", first);
     if (state.baseline && !(days[0] && days[1])) {
       part("status").textContent = "The file names do not say which scan is older. Check both days above, and swap the files if needed.";
@@ -631,7 +692,22 @@ export function render(container, app) {
   if (window.parent !== window) window.parent.postMessage("fluxatlas-ready", location.origin);
 
   const sample = new URLSearchParams(location.search).get("sample");
-  if (/^[a-z]+$/.test(sample ?? "")) {
+  if (sample === "undercut") {
+    // Two made-up scans go through the same steps as anyone's own.
+    let made;
+    step("example3d", "Making an example bank", {}, (result) => { made = result; }).then(async () => {
+      if (!made) return;
+      const file = (bytes, day) => new File([bytes], `made-up-bank-${day}.las`);
+      await compareFiles([file(made.first, "2025-06-01"), file(made.later, "2026-06-01")], true);
+      if (!state.baseline) return;
+      part("guide").textContent = "This bank is made up. It is not a real place. Between its two dates, the notch under the edge " +
+        `became ${100 * made.deeper_m} cm deeper along 8 m. Firm ground is already outlined, as you would do it in step 3.`;
+      drawer.shapes = [made.stable];
+      drawer.draw();
+      refresh();
+      button("align").click();
+    });
+  } else if (/^[a-z]+$/.test(sample ?? "")) {
     fetch(`welcome/sample/${sample}.fluxatlas`).then(async (response) => {
       if (!response.ok) throw new Error("the example is missing");
       choose("project", new File([await response.blob()], `${sample}.fluxatlas`));

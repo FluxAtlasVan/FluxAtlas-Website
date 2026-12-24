@@ -31,9 +31,32 @@
 .fluxatlas-section .hair { stroke: rgb(128 128 128 / 0.8); }
 .fluxatlas-section path.before { stroke: var(--before); }
 .fluxatlas-section path.after { stroke: var(--after); }
+.fluxatlas-section path.dots { stroke-width: 1.6; stroke-linecap: round; stroke-opacity: 0.55; }
+.fluxatlas-tag, .view-tools em { padding: 1px 7px; border-radius: 9px; background: #fde9c8; color: #6b3d00; font: 600 11px/1.6 system-ui, sans-serif; white-space: nowrap; }
+.fluxatlas-note:not(:empty) { padding: 10px; border-radius: 6px; background: rgb(35 112 205 / 0.12); }
 .fluxatlas-legend { display: flex; gap: 16px; }
 .fluxatlas-legend span::before { content: ""; display: inline-block; width: 14px; height: 3px; margin-right: 6px; vertical-align: middle; background: var(--before); }
 .fluxatlas-legend span.after::before { background: var(--after); }
+
+/* The 3D view. */
+.fluxatlas-view { width: 96vw; height: 94vh; max-width: none; max-height: none; margin: auto; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: #fff; color: #14171a; font: 14px/1.45 system-ui, sans-serif; color-scheme: light; }
+.fluxatlas-view[open] { display: flex; flex-direction: column; }
+.fluxatlas-view::backdrop { background: rgb(0 0 0 / 0.55); }
+.fluxatlas-view canvas { flex: 1; min-height: 0; width: 100%; touch-action: none; cursor: grab; }
+.fluxatlas-view canvas:active { cursor: grabbing; }
+.fluxatlas-view canvas:focus-visible { outline: 2px solid #2370cd; outline-offset: -2px; }
+.view-tools { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 10px 16px; border-bottom: 1px solid #cdd3d7; }
+.view-tools strong { font-size: 16px; }
+.view-tools button { padding: 5px 12px; border: 1px solid #14171a; border-radius: 6px; background: #fff; }
+.view-choices { display: flex; gap: 4px; }
+.view-choices [aria-pressed="true"] { background: #14171a; color: #fff; }
+.view-tools [data-action="close-view"] { margin-left: auto; }
+.view-foot { padding: 8px 16px 10px; border-top: 1px solid #cdd3d7; color: #51595f; }
+.view-foot p { margin: 2px 0; }
+.view-foot [data-part="view-reading"] { min-height: 1.45em; font-size: 17px; font-weight: 600; color: #14171a; }
+.view-key { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.view-key i { width: 140px; height: 12px; border-radius: 3px; background: linear-gradient(to right, #d02f30, #efefef, #2370cd); }
+.view-key b { width: 12px; height: 12px; margin-left: 12px; border-radius: 50%; background: #969ca0; }
 
 /* The report is always black on white, on screen and on paper. */
 .fluxatlas-report { width: min(860px, 96vw); max-width: none; max-height: 94vh; margin: auto; padding: 0; border: 0; border-radius: 10px; overflow: auto; background: #fff; color: #14171a; font: 15px/1.5 system-ui, sans-serif; color-scheme: light; --before: #257de0; --after: #f47230; }

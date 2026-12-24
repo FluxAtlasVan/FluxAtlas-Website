@@ -145,15 +145,20 @@ table { width: 100%; border-collapse: collapse; }
 @media print { .card nav { display: none; } .card { padding: 0; max-width: none; } body { font-size: 11pt; background: #fff; } .card label { padding: 4px 0; } .card h2 { margin: 12px 0 4px; } }
 
 #yours { padding-top: 14vh; }
-.yours-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 48px; margin: 28px 0 24px; }
+.yours-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 24px 48px; margin: 28px 0 24px; }
 .drop { position: relative; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; min-height: 300px; padding: 32px;
   text-align: center; border: 2px dashed #9aa3aa; border-radius: 12px; background: #fff; cursor: pointer; }
 .drop:hover, .drop.over, .drop:focus-within { border-color: var(--gained); background: #f1f6fd; }
 .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .drop strong { font-size: 24px; letter-spacing: -0.015em; }
 .drop span { max-width: 400px; color: var(--soft); }
-#drop-message { color: var(--lost); }
-#drop-message:empty { display: none; }
+.drop .drop-message { color: var(--lost); }
+.drop .drop-message:empty { display: none; }
+.yours-grid .steps { grid-column: 2; grid-row: 1 / span 2; }
+.drop.drop-3d { min-height: 0; padding: 24px 32px; }
+.drop-3d strong { font-size: 20px; }
+.tag { padding: 1px 9px; border-radius: 10px; background: #fde9c8; color: #6b3d00; font: 600 12px/1.7 system-ui, sans-serif; }
+.drop-more p { margin: 10px 0 0; text-align: center; }
 .steps { padding-left: 22px; display: grid; gap: 16px; align-content: center; }
 .steps li::marker { font-weight: 620; }
 
@@ -175,6 +180,7 @@ footer summary { cursor: pointer; margin-bottom: 8px; }
 
 @media (max-width: 820px) {
   header nav { display: none; }
+  .yours-grid .steps { grid-column: auto; grid-row: auto; }
   .answer, .yours-grid, .how-grid, .tips, .who, .team { grid-template-columns: 1fr; }
   .updates li { grid-template-columns: 1fr; gap: 2px; }
   .answer > div { border-left: 0; border-top: 1px solid var(--line); }

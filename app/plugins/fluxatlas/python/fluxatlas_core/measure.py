@@ -54,6 +54,9 @@ class Section:
 def _require_pass(checked):
     if not checked.passed:
         raise AlignmentError("This scan was refused, so change cannot be measured from it.")
+    if not np.isfinite([(p.d_east, p.d_north, p.d_up, p.yaw_deg) for p in checked.redrawn_poses]).all():
+        raise AlignmentError("It is not possible to say how certain a result would be, so none is shown. "
+                             "Align the scan again.")
 
 
 def prepare(scan: Scan, baseline: Surface, checked: CheckedFit) -> tuple[Surface, Surface]:

@@ -85,6 +85,10 @@ def redraw(cells, baseline, pose):
     """
     sampler = Sampler(baseline)
     centre = pose.centre_east, pose.centre_north
+    # Only ground that the baseline also has. Otherwise a draw can hold too little of it to be fitted.
+    placed = pose.apply(np.column_stack(cells).astype(float))
+    shared = np.isfinite(sampler.heights_at(placed[:, 0], placed[:, 1]))
+    cells = tuple(axis[shared] for axis in cells)
     start = np.array([pose.d_east, pose.d_north, np.radians(pose.yaw_deg)])
     poses = []
     for seed in range(REDRAWS):

@@ -102,6 +102,9 @@ const commands = {
   align: ({ areas }, report) => withPicture(call("align", areas, report)),
   volume: ({ area }) => call("volume", area),
   retreat: ({ line }) => call("retreat", line),
+  compare3d: (_, report) => call("compare_3d", report),
+  slice3d: ({ line }) => call("slice_3d", line),
+  example3d: () => call("example_3d"),
   save: ({ details }) => call("save", details, Object.values(originals).flat()),
   async open({ file }) {
     return withPicture(call("open", `${mount("project", { "a.fluxatlas": file })}/a.fluxatlas`));
