@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "capabilities": [],
+  "plugins": { "registryUrl": "fluxatlas-registry.json", "sideload": false, "openPanel": "fluxatlas" },
+  "basemaps": { "regional": false },
+  "sharing": { "shareUrl": "off" },
+  "ai": { "enabled": false },
+  "branding": { "appName": "FluxAtlas", "welcome": false }
+}

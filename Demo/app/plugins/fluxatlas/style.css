@@ -1,0 +1,36 @@
+.fluxatlas { padding: 12px; font-size: 14px; line-height: 1.5; }
+.fluxatlas section { padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid rgb(128 128 128 / 0.3); }
+.fluxatlas h3 { font-weight: 600; margin-bottom: 6px; }
+.fluxatlas label { display: block; margin: 8px 0; }
+.fluxatlas input[type="file"], .fluxatlas select { display: block; width: 100%; margin: 4px 0; }
+.fluxatlas select { padding: 4px; border: 1px solid rgb(128 128 128 / 0.6); border-radius: 4px; background: transparent; }
+.fluxatlas button { padding: 5px 12px; border: 1px solid currentColor; border-radius: 4px; }
+.fluxatlas :disabled { opacity: 0.5; }
+.fluxatlas progress { width: 100%; }
+.fluxatlas p, .fluxatlas [data-part="status"] { margin: 8px 0; }
+.fluxatlas p:empty { display: none; }
+.fluxatlas ul { list-style: disc; padding-left: 18px; }
+.fluxatlas summary { cursor: pointer; }
+.fluxatlas table { width: 100%; }
+.fluxatlas th { text-align: left; font-weight: normal; }
+.fluxatlas td { text-align: right; }
+.fluxatlas-passed, .fluxatlas-refused, .fluxatlas-warning { padding: 8px; border-left: 3px solid #c2410c; }
+.fluxatlas-passed { border-color: #15803d; }
+.fluxatlas-small { font-size: 12px; opacity: 0.75; }
+.fluxatlas a { text-decoration: underline; }
+.fluxatlas-ramp { position: relative; height: 18px; border-radius: 3px; overflow: hidden; background: #fff; }
+.fluxatlas-ramp div { position: absolute; inset: 0; background-position: center; }
+.fluxatlas-ramp [data-layer="change"] { background: linear-gradient(to right, #d02f30, #efefef, #2370cd); }
+.fluxatlas .fluxatlas-ends { display: flex; justify-content: space-between; margin-top: 2px; font-size: 12px; }
+.fluxatlas-section { --before: #257de0; --after: #f47230; }
+.dark .fluxatlas-section { --before: #338ced; --after: #e76624; }
+.fluxatlas-section svg { width: 100%; touch-action: none; }
+.fluxatlas-section text { font-size: 11px; fill: currentColor; opacity: 0.75; }
+.fluxatlas-section path { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.fluxatlas-section .grid { stroke: rgb(128 128 128 / 0.25); }
+.fluxatlas-section .hair { stroke: rgb(128 128 128 / 0.8); }
+.fluxatlas-section path.before { stroke: var(--before); }
+.fluxatlas-section path.after { stroke: var(--after); }
+.fluxatlas-legend { display: flex; gap: 16px; }
+.fluxatlas-legend span::before { content: ""; display: inline-block; width: 14px; height: 3px; margin-right: 6px; vertical-align: middle; background: var(--before); }
+.fluxatlas-legend span.after::before { background: var(--after); }

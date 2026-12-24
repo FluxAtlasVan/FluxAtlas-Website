@@ -1,0 +1,9 @@
+{
+  "id": "fluxatlas",
+  "name": "FluxAtlas",
+  "version": "0.1.0",
+  "entry": "index.js",
+  "style": "style.css",
+  "pluginApiVersion": "^1.0.0",
+  "activeByDefault": true
+}

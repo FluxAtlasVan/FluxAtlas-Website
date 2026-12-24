@@ -1,0 +1,1 @@
+import{c as i}from"./runtime-env-Ddl8_pRP.js";var t="";function n(r=i()){const e=r.VITE_PYODIDE_INDEX_URL?.trim()||t;if(!e)throw new Error("Pyodide is unavailable in this build (external CDN resources are disabled). Set VITE_PYODIDE_INDEX_URL to a self-hosted Pyodide mirror to enable it.");return e.endsWith("/")?e:`${e}/`}function o(r){return t!==""&&r===t}export{o as n,n as t};

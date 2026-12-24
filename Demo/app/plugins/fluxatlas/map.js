@@ -1,0 +1,180 @@
+// Shows pictures on GeoLibre's map and lets the client draw on it.
+const ORDER = ["baseline", "scan", "change"]; // bottom to top; drawings go above all of them
+
+export class SiteMap {
+  constructor(app) {
+    this.app = app;
+    this.getMap = () => app.getMap();
+    this.urls = new Map();
+    // GeoLibre moves pictures above our drawings whenever its layer list changes. Undo that.
+    this.raiseDrawings = () => {
+      const map = this.getMap();
+      const ids = map?.getStyle()?.layers.map(({ id }) => id).filter((id) => id.startsWith("fluxatlas-")) ?? [];
+      const drawings = ids.filter((id) => id.startsWith("fluxatlas-draw-"));
+      if (drawings.length && ids.slice(-drawings.length).some((id, i) => id !== drawings[i])) {
+        for (const id of drawings) map.moveLayer(id);
+      }
+    };
+  }
+
+  get map() {
+    const map = this.getMap();
+    if (!map) throw new Error("Switch the map back to the standard 2D view first.");
+    return map;
+  }
+
+  // Also lists the picture in GeoLibre's Layers panel, which can hide it or fade it.
+  show(name, title, { png, corners }, opacity = 1) {
+    this.hide(name);
+    this.map.off("styledata", this.raiseDrawings).on("styledata", this.raiseDrawings);
+    const id = `fluxatlas-${name}`;
+    const url = URL.createObjectURL(png);
+    this.urls.set(name, url);
+    this.map.addSource(id, { type: "image", url, coordinates: corners });
+    const above = this.map.getStyle().layers.find((layer) => layer.id.startsWith("fluxatlas-draw-")
+      || ORDER.slice(ORDER.indexOf(name) + 1).some((higher) => layer.id === `fluxatlas-${higher}`))?.id;
+    this.map.addLayer({ id, type: "raster", source: id, paint: { "raster-fade-duration": 0, "raster-opacity": opacity } }, above);
+    this.app.registerExternalNativeLayer({ id, name: title, type: "raster", opacity, nativeLayerIds: [id], sourceIds: [id] });
+    // GeoLibre puts new layers on top, so move this one beneath the pictures that belong above it.
+    const higher = ORDER.slice(ORDER.indexOf(name) + 1).find((other) => this.urls.has(other));
+    if (higher) this.app.moveLayersToGroup([id], null, `fluxatlas-${higher}`);
+  }
+
+  hide(name) {
+    if (!this.urls.has(name)) return;
+    const id = `fluxatlas-${name}`;
+    this.app.unregisterExternalNativeLayer(id);
+    if (this.map.getLayer(id)) this.map.removeLayer(id);
+    if (this.map.getSource(id)) this.map.removeSource(id);
+    URL.revokeObjectURL(this.urls.get(name));
+    this.urls.delete(name);
+  }
+
+  // Background maps go beneath our pictures. Their names do not start with fluxatlas-, so nothing here moves them.
+  addBeneath(sources, layers) {
+    const first = this.map.getStyle().layers.find(({ id }) => id.startsWith("fluxatlas-"))?.id;
+    for (const [id, source] of Object.entries(sources)) if (!this.map.getSource(id)) this.map.addSource(id, source);
+    for (const layer of layers) if (!this.map.getLayer(layer.id)) this.map.addLayer(layer, first);
+  }
+
+  remove(sources, layers) {
+    const map = this.getMap();
+    for (const { id } of layers) if (map?.getLayer(id)) map.removeLayer(id);
+    for (const id of Object.keys(sources)) if (map?.getSource(id)) map.removeSource(id);
+  }
+
+  // The pictures as they look now, bottom to top. The Layers panel can fade or hide them.
+  looks() {
+    const map = this.getMap();
+    return ORDER.filter((name) => map?.getLayer(`fluxatlas-${name}`)).map((name) => {
+      const id = `fluxatlas-${name}`;
+      const hidden = map.getLayoutProperty(id, "visibility") === "none";
+      return { name, url: this.urls.get(name), opacity: hidden ? 0 : map.getPaintProperty(id, "raster-opacity") ?? 1 };
+    });
+  }
+
+  zoomTo([west, south, east, north]) {
+    this.map.fitBounds([[west, south], [east, north]], { padding: 60, animate: false, maxZoom: 24 });
+  }
+
+  clear() {
+    if (!this.getMap()) return;
+    this.map.off("styledata", this.raiseDrawings);
+    for (const name of [...this.urls.keys()]) this.hide(name);
+  }
+}
+
+// Click to add corners. The shape is finished with finish(), a double click or Enter.
+// With line: true it draws one straight line, finished by its second click.
+// fill is the opacity inside a shape.
+// With single: true a new shape replaces the last one.
+export class Drawer {
+  constructor(site, name, { colour, fill = 0.25, line = false, single = line, onChange }) {
+    Object.assign(this, { site, colour, fill, line, single, onChange });
+    this.id = `fluxatlas-draw-${name}`;
+    this.shapes = [];
+    this.corners = null; // null when not drawing
+    this.click = (event) => {
+      this.corners.push([event.lngLat.lng, event.lngLat.lat]);
+      if (this.line && this.corners.length === 2) this.finish();
+      else this.draw();
+    };
+    this.doubleClick = (event) => { event.preventDefault(); this.finish(); };
+    this.key = (event) => {
+      if (event.key === "Enter") { event.preventDefault(); this.finish(); }
+      if (event.key === "Escape") this.cancel();
+    };
+  }
+
+  start() {
+    if (this.corners) return;
+    const { map } = this.site;
+    this.corners = [];
+    map.on("click", this.click);
+    map.on("dblclick", this.doubleClick);
+    window.addEventListener("keydown", this.key);
+    map.getCanvas().style.cursor = "crosshair";
+    this.draw();
+  }
+
+  stop() {
+    if (!this.corners) return;
+    const { map } = this.site;
+    map.off("click", this.click);
+    map.off("dblclick", this.doubleClick);
+    window.removeEventListener("keydown", this.key);
+    map.getCanvas().style.cursor = "";
+    this.corners = null;
+  }
+
+  finish() {
+    // A double click also sends two single clicks, so drop repeated corners.
+    const corners = (this.corners ?? []).filter((corner, i, all) => {
+      if (i === 0) return true;
+      const [a, b] = [corner, all[i - 1]].map((c) => this.site.map.project(c));
+      return Math.hypot(a.x - b.x, a.y - b.y) > 3;
+    });
+    this.stop();
+    if (corners.length >= (this.line ? 2 : 3)) this.shapes = this.single ? [corners] : [...this.shapes, corners];
+    this.draw();
+  }
+
+  cancel() { this.stop(); this.draw(); }
+
+  reset() { this.stop(); this.shapes = []; this.draw(); }
+
+  draw() {
+    const { map } = this.site;
+    const shape = (type, coordinates) => ({ type: "Feature", properties: {}, geometry: { type, coordinates } });
+    const features = this.shapes.map((corners) => (this.line
+      ? shape("LineString", corners) : shape("Polygon", [[...corners, corners[0]]])));
+    if (this.corners?.length) {
+      features.push(shape("MultiPoint", this.corners));
+      if (this.corners.length > 1) features.push(shape("LineString", this.corners));
+    }
+    const data = { type: "FeatureCollection", features };
+    const source = map.getSource(this.id);
+    if (source) source.setData(data);
+    else {
+      map.addSource(this.id, { type: "geojson", data });
+      const add = (id, type, paint, filter) =>
+        map.addLayer({ id: `${this.id}-${id}`, type, source: this.id, paint, ...(filter && { filter }) });
+      add("fill", "fill", { "fill-color": this.colour, "fill-opacity": this.fill }, ["==", ["geometry-type"], "Polygon"]);
+      add("line", "line", { "line-color": this.colour, "line-width": 2 });
+      add("corners", "circle", { "circle-color": "#ffffff", "circle-radius": 4, "circle-stroke-color": this.colour, "circle-stroke-width": 2 },
+        ["in", ["geometry-type"], ["literal", ["Point", "MultiPoint"]]]);
+    }
+    this.onChange();
+  }
+
+  remove() {
+    this.stop();
+    this.shapes = [];
+    const map = this.site.getMap();
+    if (!map) return;
+    for (const id of ["corners", "line", "fill"]) {
+      if (map.getLayer(`${this.id}-${id}`)) map.removeLayer(`${this.id}-${id}`);
+    }
+    if (map.getSource(this.id)) map.removeSource(this.id);
+  }
+}
