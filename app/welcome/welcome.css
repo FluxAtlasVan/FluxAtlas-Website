@@ -110,6 +110,11 @@ dd small { font-size: 0.62em; font-weight: 500; color: var(--soft); letter-spaci
 table { width: 100%; border-collapse: collapse; }
 .works th, .works td { text-align: left; padding: 11px 16px 11px 0; border-top: 1px solid var(--line); vertical-align: top; }
 .works th { font-weight: 560; width: 46%; } .works td { color: var(--soft); }
+.works thead th { width: auto; padding: 14px 0; border-top: 2px solid currentColor; font-size: 18px; font-weight: 650; }
+.works.soon { margin-top: 36px; }
+.plan { display: inline-block; margin-right: 8px; padding: 1px 11px; border-radius: 12px; background: #dcefe2; color: #14532d; font-size: 14px; line-height: 1.7; }
+.soon .plan { background: #fde9c8; color: #6b3d00; }
+.works-note { margin-top: 14px; color: var(--soft); }
 
 #who, #team { padding-bottom: 12vh; }
 #who h2, #team h2 { max-width: 820px; }
