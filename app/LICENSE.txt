@@ -1,0 +1,11 @@
+FluxAtlas. Copyright 2026 FluxAtlas Technologies Inc. All rights reserved.
+
+The FluxAtlas code is shown so that anyone can see how it works. This is not permission to copy, change or reuse it.
+That code is plugins/fluxatlas (except the folders named below), welcome, and the pages that use them.
+
+Everything else belongs to others and keeps its own licence, including:
+  GeoLibre, MIT: GEOLIBRE-LICENSE.txt
+  Pyodide and Python packages: plugins/fluxatlas/pyodide
+  geotiff.js and pmtiles: licences in plugins/fluxatlas/geotiff and pmtiles
+  MapLibre GL JS: licence in welcome/maplibre
+  Maps, lidar and photographs: credited at the foot of the home page

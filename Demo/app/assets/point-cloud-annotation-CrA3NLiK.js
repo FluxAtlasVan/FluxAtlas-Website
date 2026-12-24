@@ -1,1 +1,0 @@
-import{q as t}from"./builtin-plugin-metadata-DcqIjabc.js";import{i as n,n as a,r as e,t as o}from"./point-cloud-annotation-w03R2iL6.js";export{t as POINT_CLOUD_ANNOTATION_PLUGIN_ID,o as default,o as pointCloudAnnotationPlugin,a as setPointCloudAnnotationFileSaver,e as setPointCloudLabelWriter,n as setPointCloudPrelabelRunner};

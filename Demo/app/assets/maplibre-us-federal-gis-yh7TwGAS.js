@@ -1,1 +1,0 @@
-import{mt as a}from"./builtin-plugin-metadata-DcqIjabc.js";import{n as s,r as e,t as r}from"./maplibre-us-federal-gis-B6ljiI0t.js";export{r as DEFAULT_US_FEDERAL_GIS_LABELS,a as US_FEDERAL_GIS_PLUGIN_ID,s as default,s as maplibreUsFederalGisPlugin,e as setUsFederalGisLabels};

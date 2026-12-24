@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' data: blob: https://datacube.services.geo.ca https://canelevation-dem.s3.ca-central-1.amazonaws.com https://tnmaccess.nationalmap.gov https://prd-tnm.s3.amazonaws.com https://tiles.maps.eox.at/wmts/ https://data.source.coop/portolan-mirrors/gem-15-catalog/ https://wms.gebco.net/mapserv https://tiles.openfreemap.org/planet https://tiles.openfreemap.org/planet/; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' blob: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; worker-src 'self' blob:; form-action 'self'; object-src 'none'; base-uri 'self'">
+    <meta name="robots" content="noindex, nofollow">
+    <script data-fluxatlas>{
+      let ours = window.parent === window;
+      try { ours ||= window.parent.location.origin === location.origin; } catch { /* another site */ }
+      if (!ours) { window.stop(); document.documentElement.textContent = "Open FluxAtlas in its own tab."; }
+    }</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FluxAtlas field card</title>
+  <link rel="icon" href="/app/favicon.png">
+  <link rel="stylesheet" href="/app/welcome/welcome.css">
+</head>
+<body>
+  <main class="card">
+    <nav>
+      <a class="button plain small" href="./#yours">← Back to the page</a>
+      <button class="button small" type="button" onclick="print()">Print or save as PDF</button>
+    </nav>
+    <h1>Field card</h1>
+    <p>Open this before you lose signal, or print it. These are good habits, not hard limits.</p>
+    <h2>Before you go</h2>
+    <ul>
+      <li><label><input type="checkbox"><span>The scanning app can export a <strong>georeferenced .las</strong> file.</span></label></li>
+      <li><label><input type="checkbox"><span>Phone charged, storage free, lens clean.</span></label></li>
+      <li><label><input type="checkbox"><span>You have permission to scan here, and to share the result with whoever will see it.</span></label></li>
+      <li><label><input type="checkbox"><span>For a repeat visit: last time's scan or photos, so you can walk the same path.</span></label></li>
+    </ul>
+    <h2>At the site</h2>
+    <ul>
+      <li><label><input type="checkbox"><span><strong>Safety first.</strong> Stay back from an undercut or cracked edge. No scan is worth a fall.</span></label></li>
+      <li><label><input type="checkbox"><span>Dry ground, if you can choose. No snow, standing water or long grass.</span></label></li>
+      <li><label><input type="checkbox"><span>Wait outside until the phone's location has settled.</span></label></li>
+      <li><label><input type="checkbox"><span><strong>Cover 200 m² or more</strong>, about 14 × 14 m.</span></label></li>
+      <li><label><input type="checkbox"><span><strong>Make 100 m² of it ground that will not move</strong>, such as firm land well behind the edge.</span></label></li>
+      <li><label><input type="checkbox"><span>That firm ground has some shape: slopes, ditches, mounds or rocks about knee high.</span></label></li>
+      <li><label><input type="checkbox"><span>On flat ground, include four or more big fixed things, spread out: sheds, walls, boulders, a raised road.</span></label></li>
+      <li><label><input type="checkbox"><span>Walk slowly, within 5 m of what you are scanning. Get the top and the foot of the bank if it is safe.</span></label></li>
+    </ul>
+    <h2>Before you leave</h2>
+    <ul>
+      <li><label><input type="checkbox"><span>Look at the scan on the phone. No big holes, and the edge is there.</span></label></li>
+      <li><label><input type="checkbox"><span>Take a few ordinary photos, and one of where you started.</span></label></li>
+      <li><label><input type="checkbox"><span>Put the date in the file name, like <strong>2026-08-14</strong>.</span></label></li>
+      <li><label><input type="checkbox"><span>Write down what you know has not moved since last time.</span></label></li>
+    </ul>
+  </main>
+</body>
+</html>

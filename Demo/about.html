@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' data: blob: https://datacube.services.geo.ca https://canelevation-dem.s3.ca-central-1.amazonaws.com https://tnmaccess.nationalmap.gov https://prd-tnm.s3.amazonaws.com https://tiles.maps.eox.at/wmts/ https://data.source.coop/portolan-mirrors/gem-15-catalog/ https://wms.gebco.net/mapserv https://tiles.openfreemap.org/planet https://tiles.openfreemap.org/planet/; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' blob: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; worker-src 'self' blob:; form-action 'self'; object-src 'none'; base-uri 'self'">
+    <meta name="robots" content="noindex, nofollow">
+    <script data-fluxatlas>{
+      let ours = window.parent === window;
+      try { ours ||= window.parent.location.origin === location.origin; } catch { /* another site */ }
+      if (!ours) { window.stop(); document.documentElement.textContent = "Open FluxAtlas in its own tab."; }
+    }</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>About FluxAtlas</title>
+  <link rel="icon" href="/app/favicon.png">
+  <link rel="stylesheet" href="/app/welcome/welcome.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="./">FluxAtlas</a>
+    <a class="button small" href="./#yours">Compare your scans</a>
+  </header>
+  <main class="reading">
+    <h1>Measuring how the Earth changes should be within everyone's reach.</h1>
+    <p>A community sees its shoreline retreating, and a road or a home getting closer to the edge. Without repeat
+      measurements, it is hard to show how fast the land is moving, or when to act.</p>
+    <p>Satellites cover everywhere, but are too coarse for one bank. Professional surveys are precise, but expensive and
+      rare. The people who see the change every day have had no easy way to measure it. FluxAtlas is for that gap.</p>
+
+    <h2>How big is the problem?</h2>
+    <ul class="facts">
+      <li><strong>243,042 km</strong> of coastline in Canada, islands included, the longest of any country.
+        <a href="https://www150.statcan.gc.ca/n1/pub/11-402-x/2012000/chap/geo/geo-eng.htm">Statistics Canada</a></li>
+      <li><strong>339 million</strong> people lived on river deltas in 2017.
+        <a href="https://www.nature.com/articles/s41467-020-18531-4">Edmonds and others, 2020</a></li>
+      <li><strong>1.81 billion</strong> people are exposed to significant depths of water in a 1-in-100-year flood.
+        <a href="https://www.nature.com/articles/s41467-022-30725-6">Rentschler and others, 2022</a></li>
+    </ul>
+
+    <h2>Where we are</h2>
+    <ul class="updates">
+      <li><time>October 2026</time> Accepted into the Lab2Market program</li>
+      <li><time>September 2026</time> Accepted into the Ocean Startup Challenge accelerator</li>
+      <li><time>July 2026</time> Incorporated FluxAtlas Technologies Inc.</li>
+      <li><time>June 2026</time> Accepted into the Ocean Startup Project's Ideas Challenge</li>
+      <li><time>January 2026</time> The founders meet at UBC</li>
+      <li><time>August 2025</time> The Arctic field visit that inspired FluxAtlas</li>
+    </ul>
+
+    <h2>Work with us</h2>
+    <p>We are looking for early pilot partners: communities, governments, engineers and researchers with a site that is
+      changing.</p>
+    <a class="button" href="mailto:hello@fluxatlas.ca?subject=FluxAtlas%20pilot">Request a pilot</a>
+  </main>
+  <footer>
+    <p>© 2026 FluxAtlas Technologies Inc. All rights reserved. <a href="mailto:hello@fluxatlas.ca">hello@fluxatlas.ca</a></p>
+  </footer>
+</body>
+</html>

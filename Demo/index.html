@@ -1,10 +1,251 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="robots" content="noindex, nofollow">
-  <meta http-equiv="refresh" content="0; url=app/welcome.html">
-  <title>FluxAtlas demo</title>
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' data: blob: https://datacube.services.geo.ca https://canelevation-dem.s3.ca-central-1.amazonaws.com https://tnmaccess.nationalmap.gov https://prd-tnm.s3.amazonaws.com https://tiles.maps.eox.at/wmts/ https://data.source.coop/portolan-mirrors/gem-15-catalog/ https://wms.gebco.net/mapserv https://tiles.openfreemap.org/planet https://tiles.openfreemap.org/planet/ https://storage.googleapis.com/global-surface-water/ https://gibs.earthdata.nasa.gov; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' blob: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; worker-src 'self' blob:; form-action 'self'; object-src 'none'; base-uri 'self'">
+    <meta name="robots" content="noindex, nofollow">
+    <script data-fluxatlas>{
+      let ours = window.parent === window;
+      try { ours ||= window.parent.location.origin === location.origin; } catch { /* another site */ }
+      if (!ours) { window.stop(); document.documentElement.textContent = "Open FluxAtlas in its own tab."; }
+    }</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FluxAtlas: measure what the land has lost</title>
+  <meta name="description" content="Compare iPhone LiDAR scans of a bank, bluff or shoreline in your browser. Get retreat and volume with a margin of error.">
+  <link rel="icon" href="/app/favicon.png">
+  <link rel="stylesheet" href="/app/welcome/maplibre/maplibre-gl.css">
+  <link rel="stylesheet" href="/app/welcome/welcome.css">
+  <script type="module" src="/app/welcome/welcome.js"></script>
 </head>
-<body><a href="app/welcome.html">Open the FluxAtlas demo</a></body>
+<body>
+  <header id="header">
+    <a class="brand" href="#top">FluxAtlas</a>
+    <nav aria-label="Page">
+      <a href="#example">Example</a>
+      <a href="#globe">Globe</a>
+      <a href="#yours">Your scans</a>
+      <a href="#who">Who it's for</a>
+      <a href="about.html">About</a>
+    </nav>
+    <a class="button small" href="#yours">Compare your scans</a>
+  </header>
+
+  <main id="top">
+    <section class="intro">
+      <h1>Measure what the land has lost.</h1>
+      <p>Compare iPhone LiDAR scans of the same bank, bluff or shoreline. Get retreat and volume with a
+        margin of error, or a clear reason why not. Your scans stay on your computer.</p>
+    </section>
+
+    <section id="example" class="wide" aria-labelledby="example-title">
+      <div class="example-head">
+        <h2 id="example-title">Cavendish, Prince Edward Island</h2>
+        <p class="key"><span class="lost">Ground lost</span><span class="gained">Ground gained</span></p>
+      </div>
+      <div class="compare" id="compare">
+        <img src="/app/welcome/sample/2020.png" alt="The dune front in 2020. A wide red band shows ground lost since 2008.">
+        <img class="before" src="/app/welcome/sample/2008.png" alt="The dune front in 2008, seen from above as shaded relief.">
+        <img class="before photo" id="photo" alt="The same place in an aerial photo from 2020: grass, a sand cliff and the beach." hidden>
+        <span class="year left" id="left-year">Lidar, 2008</span><span class="year right">Lidar, 2020</span>
+        <span class="scale" id="example-scale"></span>
+        <span class="divider" aria-hidden="true"></span>
+        <input id="slider" type="range" min="0" max="100" value="62" aria-label="Slide between 2008 and 2020">
+        <button class="fade" id="fade" type="button" hidden>Pause</button>
+      </div>
+      <dl class="answer">
+        <div><dt>Alignment check</dt><dd class="passed">Passed</dd></div>
+        <div><dt>Dune edge moved back</dt><dd id="retreat">24.4<small> ± 0.5 m</small></dd></div>
+        <div><dt>Volume lost</dt><dd id="volume">31,800<small> ± 600 m³</small></dd></div>
+      </dl>
+      <div class="example-foot">
+        <p>Real public data: two aircraft lidar surveys, compared with the same code your scans go through.
+          The retreat is an average over 10 m of the edge. The volume covers 1.5 hectares of dune front.
+          <span id="photo-note" hidden>The photo is from 2020, so it already shows the new edge.</span></p>
+        <button class="button" type="button" data-open="sample">Open this comparison</button>
+      </div>
+    </section>
+
+    <section id="globe" aria-labelledby="globe-title">
+      <div id="map"></div>
+      <div class="globe-text">
+        <h2 id="globe-title">Where water has moved, worldwide.</h2>
+        <p>Satellites have tracked rivers, coasts, lakes and reservoirs from 1984 to 2021, in 30 m squares.
+          Zoom in to your site, and see where that detail runs out.</p>
+        <button class="button light" type="button" id="explore">Explore the globe</button>
+      </div>
+      <p class="key globe-key" id="water-key"><span class="spread">Water spread</span><span class="withdrew">Water withdrew</span></p>
+      <div class="globe-tools" hidden>
+        <button class="button light" type="button" id="leave">← Back to the page</button>
+        <div class="places" role="group" aria-label="Places to visit">
+          <span>Water</span>
+          <button type="button" data-place="aral">Aral Sea</button>
+          <button type="button" data-place="jamuna">Jamuna River</button>
+          <button type="button" data-place="ucayali">Ucayali River</button>
+          <button type="button" data-place="cavendish">Cavendish</button>
+        </div>
+        <div class="places" role="group" aria-label="Places with height change">
+          <span>Height</span>
+          <button type="button" data-height="montt">Jorge Montt Glacier</button>
+          <button type="button" data-height="bingham">Bingham Canyon</button>
+        </div>
+        <div class="places" role="group" aria-label="Places with a shoreline then and now">
+          <span>Shoreline</span>
+          <button type="button" id="delta">Mackenzie Delta</button>
+        </div>
+        <div class="places" role="group" aria-label="Background map">
+          <span>Map</span>
+          <button type="button" data-base="satellite" aria-pressed="true">Satellite</button>
+          <button type="button" data-base="relief" aria-pressed="false">Relief and sea floor</button>
+        </div>
+        <form id="goto"><input name="where" aria-label="Latitude, longitude" placeholder="Latitude, longitude"
+          autocomplete="off"><button type="submit">Go</button></form>
+      </div>
+      <p class="key globe-key" id="height-key" hidden><span class="lost">Lower</span><span class="gained">Higher</span></p>
+      <p class="key globe-key" id="delta-key" hidden><strong id="delta-year"></strong><span class="spread">Now sea</span>
+        <button type="button" id="delta-fade">Pause</button></p>
+      <div class="cross" aria-hidden="true" hidden></div>
+      <aside id="site" aria-live="polite" hidden>
+        <button type="button" id="site-close" aria-label="Close this panel">×</button>
+        <div id="site-text"></div>
+      </aside>
+    </section>
+
+    <section id="yours" aria-labelledby="yours-title">
+      <h2 id="yours-title">Compare your own scans</h2>
+      <div class="yours-grid">
+        <label class="drop" id="drop">
+          <input type="file" id="files" accept=".las,.fluxatlas" multiple>
+          <strong>Drop one or two scans here</strong>
+          <span>or click to choose. Georeferenced .las files from any scanning app, or a saved .fluxatlas
+            project.</span>
+          <span id="drop-message" role="status"></span>
+          <span class="promise"><strong>Your scans never leave your computer.</strong>
+            <span>They are read and measured right here in your browser. If you choose to search for public lidar, the
+              government catalogues see roughly where you are looking, but never the scan.</span></span>
+        </label>
+        <ol class="steps">
+          <li><strong>Choose what to compare with.</strong> Your own survey, your first scan, or public lidar
+            found for you in Canada and the United States.</li>
+          <li><strong>Outline ground that has not moved.</strong> A road, a rock, firm land behind the edge.</li>
+          <li><strong>Let it align.</strong> About half a minute. If the fit is doubtful, it says so and stops.</li>
+          <li><strong>Measure.</strong> Draw around an area, or across an edge. Then make a report to print or share.</li>
+        </ol>
+      </div>
+      <div class="tips-head">
+        <h3>For a comparison that works, scan like this</h3>
+        <a class="button plain small" href="field-card.html">Field card to take with you</a>
+      </div>
+      <ul class="tips">
+        <li><strong>Cover 200 m² or more.</strong> That is about 14 × 14 m, or a 20 m stretch of bank with 5 m on
+          each side of the edge.</li>
+        <li><strong>Make 100 m² of it ground that will stay.</strong> In our tests on made-up uneven ground, 100 m²
+          always aligned. 50 m² did less than half the time.</li>
+        <li><strong>Flat is fine, with something to lock on to.</strong> A beach, lawn or car park can work if the
+          scan takes in features that stay put: a bank, ditch, mound or boulders, about knee high or more.</li>
+        <li><strong>On flatter ground, include four or more big fixed things.</strong> Sheds, walls, large boulders
+          or a raised road, spread out and not in a row. Tree trunks and posts are too thin to help much.</li>
+        <li><strong>Stay close and go slowly.</strong> Phone LiDAR reaches about 5 m. Walk along the top and the foot
+          of the bank, and only where it is safe.</li>
+        <li><strong>Do the same next time.</strong> Same path, same app, same season. Avoid snow, standing water and
+          long grass. Export as georeferenced .las, with the date in the file name.</li>
+      </ul>
+      <button class="button plain" type="button" data-open="own">Open the workbench without a file</button>
+      <p class="ask">Does your site keep getting refused? <a href="mailto:hello@fluxatlas.ca?subject=A%20site%20that%20is%20hard%20to%20scan">Tell
+        us about it</a>. Hard sites are how we improve.</p>
+    </section>
+
+    <section id="how" aria-labelledby="how-title">
+      <h2 id="how-title">What it can and cannot tell you</h2>
+      <div class="how-grid">
+        <div>
+          <h3>Why it sometimes refuses</h3>
+          <p>A phone can place a scan metres from its true position, and a wrong fit can look convincing.
+            Every scan is tested on ground that was held back from the fit. If it fails, there is no number.</p>
+        </div>
+        <div>
+          <h3>What it cannot see</h3>
+          <p>Even sinking of the whole scan, because alignment removes it. Material lost from under an
+            overhang. Ground hidden by plants or snow.</p>
+        </div>
+        <div>
+          <h3>Where your data goes</h3>
+          <p>Scans are read and measured in this browser, and never uploaded. If you search for public
+            terrain or explore the globe, those map providers can see which area you look at.</p>
+        </div>
+      </div>
+      <h3 class="works-title">What you can compare</h3>
+      <table class="works">
+        <tr><th>Phone scans with each other</th><td>Works now, for change between your own dates</td></tr>
+        <tr><th>A phone scan with public lidar</th><td>Works now, in much of Canada and the United States</td></tr>
+        <tr><th>A phone scan with a drone or survey height map</th><td>Works now, from a GeoTIFF file</td></tr>
+        <tr><th>Satellite maps</th><td>For context on the globe. Too coarse to measure one bank</td></tr>
+        <tr><th>Many scans joined into one shared map</th><td>Planned</td></tr>
+      </table>
+    </section>
+
+    <section id="who" class="wide" aria-labelledby="who-title">
+      <h2 id="who-title">For the people who live with the change, and the people who plan for it</h2>
+      <ul class="who">
+        <li><strong>Communities.</strong> Record what is happening to your shoreline with an iPhone Pro or iPad Pro that
+          has LiDAR, and keep the data in your own hands.</li>
+        <li><strong>Governments and parks.</strong> See which banks are moving between expensive surveys, and how
+          fast.</li>
+        <li><strong>Engineers and consultants.</strong> Get repeat measurements with a stated margin of error, the checks
+          behind them, and the numbers as a file.</li>
+        <li><strong>Researchers.</strong> See how every number is made. The code that does the work is there to read.</li>
+      </ul>
+      <div class="pilot">
+        <div>
+          <h3>Have a site that is changing?</h3>
+          <p>We are looking for early pilot partners across North America.</p>
+        </div>
+        <a class="button" href="mailto:hello@fluxatlas.ca?subject=FluxAtlas%20pilot">Request a pilot</a>
+      </div>
+    </section>
+
+    <section id="team" class="wide" aria-labelledby="team-title">
+      <h2 id="team-title">Built on coastal engineering research at UBC</h2>
+      <p class="lead">FluxAtlas grew out of community-based coastal monitoring research at the University of British
+        Columbia. We have scanned sites in the Arctic and coastal British Columbia.</p>
+      <ul class="team">
+        <li><img src="/app/welcome/team/isaac.jpg" alt="" width="96" height="96" loading="lazy">
+          <h3>Isaac Guld, P.Eng.</h3><p>Founder and CEO. Coastal and hydrotechnical engineer, MASc candidate at UBC.</p></li>
+        <li><img src="/app/welcome/team/andrew.jpg" alt="" width="96" height="96" loading="lazy">
+          <h3>Andrew Zhao</h3><p>Founder and CFO. JD/MBA candidate at UBC, with a background in law and securities.</p></li>
+        <li><img src="/app/welcome/team/ana.jpg" alt="" width="96" height="96" loading="lazy">
+          <h3>Anastasia Bogdanovic</h3><p>Founder and COO. MASc candidate in civil engineering, leading community engagement and operations.</p></li>
+      </ul>
+      <p><a href="about.html">Why we are building this</a></p>
+    </section>
+  </main>
+
+  <footer>
+    <p>© 2026 FluxAtlas Technologies Inc. All rights reserved. <a href="mailto:hello@fluxatlas.ca">hello@fluxatlas.ca</a></p>
+    <p>Prototype. The limits used by the alignment check are provisional.</p>
+    <details>
+    <summary>Data sources and credits</summary>
+    <p>Water change: Source: EC JRC/Google. Globe imagery: NASA Blue Marble, and
+      <a href="https://cloudless.eox.at">EOxCloudless</a> by <a href="https://eox.at">EOX IT Services GmbH</a>
+      (contains modified Copernicus Sentinel data 2016 &amp; 2017, CC BY 4.0). Example: contains information licensed under the
+      <a href="https://open.canada.ca/en/open-government-licence-canada">Open Government Licence – Canada</a>.
+      Map tools: MapLibre and GeoLibre. <span id="photo-credit" hidden>Aerial photo: Province of Prince Edward
+      Island, 2020, from the University of Prince Edward Island.</span></p>
+    <p>Height change: NASA Shuttle Radar Topography Mission, from OpenTopography, and produced using Copernicus
+      WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the
+      European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by
+      delegation do not incur any liability for any use of the Copernicus WorldDEM-30.</p>
+    <p>Relief: GEM-15. This dataset is produced by Google
+      (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), recoloured, with gaps filled from Copernicus
+      WorldDEM-30, from Source Cooperative. Sea floor: GEBCO Compilation Group (2026) GEBCO 2026 Grid. Not for navigation.</p>
+    <p>Mackenzie Delta: Landsat 5, 8 and 9 pictures courtesy of the U.S. Geological Survey, from Microsoft Planetary Computer.</p>
+    </details>
+  </footer>
+
+  <div id="workbench" role="dialog" aria-modal="true" aria-label="FluxAtlas workbench" hidden>
+    <div class="workbench-bar">
+      <button class="button small" type="button" id="close">← Back to the page</button>
+      <span id="workbench-title"></span>
+    </div>
+  </div>
+</body>
 </html>
