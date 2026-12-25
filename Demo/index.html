@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' data: blob: https://datacube.services.geo.ca https://canelevation-dem.s3.ca-central-1.amazonaws.com https://tnmaccess.nationalmap.gov https://prd-tnm.s3.amazonaws.com https://tiles.maps.eox.at/wmts/ https://data.source.coop/portolan-mirrors/gem-15-catalog/ https://wms.gebco.net/mapserv https://tiles.openfreemap.org/planet https://tiles.openfreemap.org/planet/ https://storage.googleapis.com/global-surface-water/ https://gibs.earthdata.nasa.gov; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' blob: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; worker-src 'self' blob:; form-action 'self'; object-src 'none'; base-uri 'self'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' data: blob: https://datacube.services.geo.ca https://canelevation-dem.s3.ca-central-1.amazonaws.com https://tnmaccess.nationalmap.gov https://prd-tnm.s3.amazonaws.com https://tiles.maps.eox.at/wmts/ https://data.source.coop/portolan-mirrors/gem-15-catalog/ https://wms.gebco.net/mapserv https://storage.googleapis.com/global-surface-water/ https://tiles.openfreemap.org/planet https://tiles.openfreemap.org/planet/ https://gibs.earthdata.nasa.gov; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' blob: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; worker-src 'self' blob:; form-action 'self'; object-src 'none'; base-uri 'self'">
     <meta name="robots" content="noindex, nofollow">
     <script data-fluxatlas>{
       let ours = window.parent === window;
@@ -103,6 +103,26 @@
       <p class="key globe-key" id="height-key" hidden><span class="lost">Lower</span><span class="gained">Higher</span></p>
       <p class="key globe-key" id="delta-key" hidden><strong id="delta-year"></strong><span class="spread">Now sea</span>
         <button type="button" id="delta-fade">Pause</button></p>
+      <div id="bearings" hidden></div>
+      <aside id="upload" aria-labelledby="upload-title" hidden>
+        <h3 id="upload-title">Compare scans of this place</h3>
+        <p id="upload-place"></p>
+        <h4>1. Your scan</h4>
+        <label class="upload-drop"><input type="file" id="upload-scan" accept=".las,.fluxatlas" aria-label="Your scan">
+          <strong id="upload-scan-name"></strong><span id="upload-scan-more"></span></label>
+        <fieldset>
+          <legend>2. Compare it with</legend>
+          <label class="upload-choice"><input type="radio" name="against" value="earlier" checked> An earlier scan or survey of yours</label>
+          <label class="upload-file" id="upload-earlier"><input type="file" accept=".las,.tif,.tiff,.bin,.hdr" multiple
+            aria-label="Your earlier scan or survey"><span id="upload-earlier-name"></span></label>
+          <label class="upload-choice"><input type="radio" name="against" value="public"> Public lidar, if there is any here</label>
+          <label class="upload-choice"><input type="radio" name="against" value="nothing"> Nothing yet. Just show me my scan</label>
+        </fieldset>
+        <button class="button light" type="button" id="upload-open">Open in the workbench</button>
+        <p id="upload-message" role="status"></p>
+        <p class="upload-promise"><strong>Your scans never leave your computer.</strong> The map providers can see which area
+          you look at, but never the scan.</p>
+      </aside>
       <div class="cross" aria-hidden="true" hidden></div>
       <aside id="site" aria-live="polite" hidden>
         <button type="button" id="site-close" aria-label="Close this panel">×</button>
@@ -120,8 +140,8 @@
             project.</span>
           <span class="drop-message" id="drop-message" role="status"></span>
           <span class="promise"><strong>Your scans never leave your computer.</strong>
-            <span>They are read and measured right here in your browser. If you choose to search for public lidar, the
-              government catalogues see roughly where you are looking, but never the scan.</span></span>
+            <span>They are read and measured right here in your browser. The map providers can see
+              roughly which area you are looking at, but never the scan.</span></span>
         </label>
         <div class="drop-more">
         <label class="drop drop-3d" id="drop-3d">
@@ -181,8 +201,9 @@
         </div>
         <div>
           <h3>Where your data goes</h3>
-          <p>Scans are read and measured in your browser, on your computer. Your data is never uploaded. If you search for
-            public terrain or explore the globe, those map providers can see which area you look at.</p>
+          <p>Scans are read and measured in your browser, on your computer. Your data is never uploaded. The globe
+            and the workbench load maps from outside, so those map providers can see which area you look at, including
+            around a scan you open. You can switch the maps off in the workbench.</p>
         </div>
       </div>
       <h3 class="works-title">What you can compare</h3>

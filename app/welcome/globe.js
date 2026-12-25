@@ -1,10 +1,12 @@
 // The spinning globe, and what public data exists at a place the visitor chooses.
 import * as maplibregl from "./maplibre/maplibre-gl.mjs";
 import { searchTerrain } from "../plugins/fluxatlas/terrain.js";
-import { RELIEF, SATELLITE, depth, depthTile, landColours, reliefTile } from "../plugins/fluxatlas/surroundings.js";
+import { RELIEF, SATELLITE, WATER, depth, depthTile, landColours, reliefTile } from "../plugins/fluxatlas/surroundings.js";
+import { addBearings } from "./bearings.js";
 import { FADE_MS, fader } from "./fade.js";
 import { yearsWithHeights } from "./lidar.js";
-import { WATER_MAX_ZOOM, waterNear, waterTile } from "./water.js";
+import { waterNear, waterTile } from "../plugins/fluxatlas/water.js";
+import { uploadPanel } from "./upload.js";
 
 const $ = (selector) => document.querySelector(selector);
 const here = (path) => new URL(path, import.meta.url).href;
@@ -27,7 +29,7 @@ const DELTA = { center: [-135.45, 69.617], zoom: 10.6 };
 const LAND = landColours([[0, "#39443c"], [200, "#4b5142"], [800, "#6a614d"], [2000, "#857a6a"], [4000, "#b5b0a8"], [6000, "#dddcda"]]);
 const SITE_ZOOM = 12; // closer than this, a visitor is looking at a site
 
-export async function startGlobe({ openWorkbench }) {
+export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpen }) {
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const globe = $("#globe");
   const [example, heights, delta] = await Promise.all(["result", "heights", "delta"].map(async (name) =>
@@ -47,7 +49,7 @@ export async function startGlobe({ openWorkbench }) {
         close: SATELLITE,
         depth: depth("dark"),
         relief: RELIEF,
-        water: { ...raster("water://{z}/{x}/{y}", WATER_MAX_ZOOM, "Water change: EC JRC/Google"), tileSize: 128 },
+        water: WATER,
         example: { type: "image", url: here("sample/2020.png"), coordinates: example.corners },
       },
       layers: [
@@ -68,7 +70,7 @@ export async function startGlobe({ openWorkbench }) {
     },
   });
   map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-left");
-  map.addControl(new maplibregl.ScaleControl({ maxWidth: 140 }), "bottom-left");
+  addBearings(map, new maplibregl.ScaleControl({ maxWidth: 120 }), $("#bearings"), still);
   window.fluxatlasGlobe = map; // for the tests
 
   function startZoom() { return Math.min(2.6, Math.log2(Math.min(innerWidth, innerHeight) / 200)); }
@@ -87,7 +89,7 @@ export async function startGlobe({ openWorkbench }) {
   window.addEventListener("resize", aside);
   new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }).observe(globe);
   function spin(now) {
-    if (!exploring && visible && !still && last && $("#workbench").hidden) {
+    if (!exploring && visible && !still && last && !workbenchOpen()) {
       const { lng, lat } = map.getCenter();
       map.jumpTo({ center: [lng + Math.min(now - last, 100) * 0.004, lat] });
     }
@@ -100,7 +102,7 @@ export async function startGlobe({ openWorkbench }) {
     exploring = on;
     globe.classList.toggle("exploring", on);
     document.body.classList.toggle("locked", on);
-    $(".globe-tools").hidden = !on;
+    $(".globe-tools").hidden = $("#bearings").hidden = !on;
     map.resize();
     aside();
     if (on) {
@@ -114,11 +116,37 @@ export async function startGlobe({ openWorkbench }) {
     refresh();
   }
 
+  // Comparing scans of the place in view. The map stays, and the panel slides over it.
+  const upload = uploadPanel({
+    prepare: prepareWorkbench,
+    workbenchOpen,
+    open(files, more) {
+      const { lng, lat } = map.getCenter();
+      openWorkbench("own", files, { ...more, view: { center: [lng, lat], zoom: map.getZoom() } });
+      setTimeout(() => closeUpload(true), still ? 0 : 700); // once the workbench covers it
+    },
+  });
+  function showUpload() {
+    globe.classList.add("uploading");
+    $("#leave").textContent = "← Back to the globe";
+    upload.show();
+    refresh();
+  }
+  function closeUpload(done = false) {
+    upload.hide(done);
+    globe.classList.remove("uploading");
+    $("#leave").textContent = "← Back to the page";
+    refresh();
+    if (!done) $("#leave").focus();
+  }
+
   const go = (view) => (still ? map.jumpTo(view) : map.flyTo({ ...view, duration: 5000 }));
   $("#explore").addEventListener("click", () => explore(true));
-  $("#leave").addEventListener("click", () => explore(false));
+  $("#leave").addEventListener("click", () => (upload.open ? closeUpload() : explore(false)));
   window.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && exploring && $("#workbench").hidden) explore(false);
+    if (event.key !== "Escape" || !exploring || workbenchOpen()) return;
+    if (upload.open) closeUpload();
+    else explore(false);
   });
   for (const button of document.querySelectorAll("[data-place]")) {
     button.addEventListener("click", () => { showStop(null); go(PLACES[button.dataset.place]); });
@@ -230,6 +258,12 @@ export async function startGlobe({ openWorkbench }) {
 
   function refresh() {
     asked++;
+    if (upload.open) {
+      const { lng, lat } = map.getCenter();
+      upload.place(`${lat.toFixed(4)}, ${lng.toFixed(4)}`);
+      card.hidden = true;
+      return;
+    }
     if (exploring && stop) return stop === "delta" ? describeDelta() : describeHeight();
     const near = exploring && map.getZoom() >= SITE_ZOOM;
     if (!near) closed = false;
@@ -238,7 +272,9 @@ export async function startGlobe({ openWorkbench }) {
     body.replaceChildren();
     add(body, "h3", "Is this your site?");
     add(body, "p", "Each square of the water map is about 30 m wide. A bank can retreat for years before one changes colour.");
-    add(body, "button", "What public data is here?", { className: "button", type: "button", style: "margin-top:14px" })
+    add(body, "button", "Compare scans of this place", { className: "button", type: "button", id: "compare-here", style: "margin-top:14px" })
+      .addEventListener("click", showUpload);
+    add(body, "button", "What public data is here?", { className: "button plain", id: "look-here", type: "button", style: "margin-top:14px" })
       .addEventListener("click", look);
     add(body, "p", "This asks Canadian and US government catalogues about the area under the cross, so they will see which place you chose.", { className: "note" });
   }
@@ -319,7 +355,7 @@ export async function startGlobe({ openWorkbench }) {
       ? "A phone scan now. It can be compared with the lidar if the ground nearby has stayed the same."
       : "A phone scan now, as your starting point, and another after the next storm or thaw.");
     if (failed.length) add(body, "p", `Could not reach ${failed.join(" or ")}.`, { className: "note" });
-    add(body, "button", "Compare a scan of this place", { className: "button", type: "button", style: "margin-top:14px" })
-      .addEventListener("click", () => openWorkbench("own"));
+    add(body, "button", "Compare scans of this place", { className: "button", type: "button", style: "margin-top:14px" })
+      .addEventListener("click", showUpload);
   }
 }

@@ -81,3 +81,14 @@ export function comparisonWords({ compared, changed, most_lost_m, most_gained_m 
   return (changed ? `Clear change on ${percent(changed)} of the surface. At most about ${most}.` : "No clear change.") +
     (compared < 0.95 ? ` ${percent(1 - compared)} of the first scan could not be compared, because the later scan has no matching surface within 2 m.` : "");
 }
+
+// For someone who came from a place on the globe: a warning when the scan is somewhere else, or "".
+export function distanceWords([longitude, latitude], [west, south, east, north]) {
+  const rad = Math.PI / 180;
+  const [lng, lat] = [(west + east) / 2, (south + north) / 2];
+  const half = Math.sin((lat - latitude) * rad / 2) ** 2 +
+    Math.cos(lat * rad) * Math.cos(latitude * rad) * Math.sin((lng - longitude) * rad / 2) ** 2;
+  const km = 2 * 6371 * Math.asin(Math.sqrt(half));
+  if (km < 2) return "";
+  return ` This scan is ${km < 10 ? km.toFixed(1) : Math.round(km).toLocaleString("en-CA")} km from the place you were viewing.`;
+}

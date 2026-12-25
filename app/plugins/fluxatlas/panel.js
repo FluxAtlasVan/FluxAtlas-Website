@@ -3,9 +3,10 @@ import { EARLIEST, dateFromName, isPossible, today } from "./dates.js";
 import { Drawer, SiteMap } from "./map.js";
 import { download, openReport } from "./report.js";
 import { drawSection, drawSlice } from "./section.js";
-import { RELIEF, SATELLITE, STREETS, depth, depthTile, landColours, reliefTile, structuresIn } from "./surroundings.js";
+import { MAP_LAYERS, MAP_SOURCES, depthTile, reliefTile, structuresIn } from "./surroundings.js";
 import { openView } from "./view3d.js";
-import { EMAIL, comparisonWords, refusalEmail } from "./words.js";
+import { waterTile } from "./water.js";
+import { EMAIL, comparisonWords, distanceWords, refusalEmail } from "./words.js";
 
 const PANEL = `
   <div class="fluxatlas">
@@ -16,14 +17,24 @@ const PANEL = `
     </section>
 
     <section>
+      <h3>Background maps</h3>
+      <label class="fluxatlas-inline"><input type="checkbox" data-map="relief"> Relief and sea floor</label>
+      <label class="fluxatlas-inline"><input type="checkbox" data-map="satellite"> Satellite, once you zoom in</label>
+      <label class="fluxatlas-inline"><input type="checkbox" data-map="water"> Water change, 1984 to 2021</label>
+      <p class="fluxatlas-small" data-part="water-key" hidden><span class="fluxatlas-spread">Water spread</span>
+        <span class="fluxatlas-withdrew">Water withdrew</span></p>
+      <label class="fluxatlas-inline"><input type="checkbox" data-map="streets"> Roads and buildings, close up</label>
+      <p class="fluxatlas-small" data-part="map-note"></p>
+      <p class="fluxatlas-small">For finding your way, not for comparing: their pixels are 10 m or more. The map
+        providers can see which area you look at, including around a scan, but never the scan. To keep a place
+        private, untick them all before you open it.</p>
+    </section>
+
+    <section>
       <h3>1. Scan</h3>
       <label>Georeferenced LAS file <input name="scan" type="file" accept=".las"></label>
       <p data-part="scan-info"></p>
       <label>Day it was scanned <input name="scan-date" type="date"></label>
-      <button type="button" data-action="surroundings">Show the surroundings</button>
-      <p class="fluxatlas-small">Adds satellite pictures, relief and the sea floor behind the scan. EOX, Source
-        Cooperative and GEBCO will see roughly where it is. Pixels are 10 m or more, so use them to find your
-        way, not to compare.</p>
     </section>
 
     <section>
@@ -141,23 +152,18 @@ const CHANGE_OPACITY = 0.5; // so that the ground can be seen through the change
 const GOOD_SCAN_M2 = 200; // the same advice as the public page
 const GOOD_STABLE_M2 = 100; // see core/tests/stable_ground_trials.py
 
-const SURROUNDINGS = { "map-satellite": SATELLITE, "map-relief": RELIEF, "map-depth": depth("light") };
-const SURROUNDING_LAYERS = [
-  { id: "map-depth", type: "raster", source: "map-depth" },
-  { id: "map-land", type: "color-relief", source: "map-relief", paint: {
-    "color-relief-color": landColours([[0, "#d9dfd0"], [300, "#e4dfcb"], [1500, "#cfc2ab"], [4000, "#f4f3f1"]]) } },
-  // The satellite picture has no sea floor, so it only covers the land and shore once it is sharp enough.
-  { id: "map-satellite", type: "raster", source: "map-satellite", minzoom: 11, paint: {
-    "raster-opacity": ["interpolate", ["linear"], ["zoom"], 11, 0, 12.5, 1] } },
-  { id: "map-shade", type: "hillshade", source: "map-relief", paint: { "hillshade-exaggeration": 0.35 } },
-];
-const STREET_SOURCE = { "map-streets": STREETS };
-const STREET_LAYERS = [
-  { id: "map-roads", type: "line", source: "map-streets", "source-layer": "transportation", minzoom: 13,
-    paint: { "line-color": "#b45309", "line-width": 3, "line-dasharray": [2, 1] } },
-  { id: "map-buildings", type: "line", source: "map-streets", "source-layer": "building", minzoom: 13,
-    paint: { "line-color": "#b45309", "line-width": 2 } },
-];
+// Which background maps this person last chose, on this computer. At first, the relief.
+const MAPS_KEY = "fluxatlas-maps";
+function savedMaps() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(MAPS_KEY));
+    if (Array.isArray(saved)) return saved.filter((name) => MAP_LAYERS.some(({ choice }) => choice === name));
+  } catch { /* storage is off, or holds something else */ }
+  return ["relief"];
+}
+function saveMaps(names) {
+  try { localStorage.setItem(MAPS_KEY, JSON.stringify(names)); } catch { /* storage is off */ }
+}
 
 // Square metres inside a small outline of longitudes and latitudes.
 export function areaM2(corners) {
@@ -257,6 +263,33 @@ export function render(container, app) {
   const watched = app.getMap();
   watched?.on("styledata", drawRamp);
 
+  // Background maps ---------------------------------------------------------------------------
+
+  const protocols = Object.entries({ gem15: reliefTile, gebco: depthTile, water: waterTile })
+    .map(([name, tile]) => app.registerMapProtocol(name, tile)); // calling each one forgets it
+  const maps = new Set(savedMaps());
+  // GeoLibre drops layers it does not know when it changes its own background, so this runs again after changes.
+  function drawMaps() { site.background(MAP_SOURCES, MAP_LAYERS, maps); }
+  function setMap(name, on) {
+    if (on) maps.add(name);
+    else maps.delete(name);
+    container.querySelector(`[data-map="${name}"]`).checked = on;
+    part("water-key").hidden = !maps.has("water");
+    part("map-note").textContent = "";
+    drawMaps();
+  }
+  for (const box of container.querySelectorAll("[data-map]")) {
+    box.checked = maps.has(box.dataset.map);
+    box.addEventListener("change", () => {
+      if (box.dataset.map === "streets") state.streetsForScan = false;
+      setMap(box.dataset.map, box.checked);
+      saveMaps([...maps].filter((name) => name !== "streets" || !state.streetsForScan));
+    });
+  }
+  part("water-key").hidden = !maps.has("water");
+  watched?.on("styledata", drawMaps);
+  drawMaps();
+
   // What is still missing before the scan can be aligned, or "".
   function needed() {
     const [day, firstDay] = [input("scan-date").value, input("first-date").value];
@@ -282,7 +315,6 @@ export function render(container, app) {
     button("search").disabled = button("stream").disabled = state.busy || !state.scan;
     button("draw").disabled = state.busy || measuring || !state.scan || whole;
     button("clear").disabled = state.busy || measuring || (!count && !drawing);
-    button("surroundings").disabled = !state.scan && !state.saved;
     button("structures").disabled = state.busy || !state.scan;
     button("align").disabled = state.busy || drawing || measuring || needed() !== "";
     part("needed").textContent = needed();
@@ -429,7 +461,8 @@ export function render(container, app) {
     part("scan-info").textContent = "";
     part("sources").hidden = true;
     part("structures").textContent = "";
-    site.remove(STREET_SOURCE, STREET_LAYERS);
+    if (state.streetsForScan) setMap("streets", false);
+    state.streetsForScan = false;
     input("whole").checked = false;
     for (const name of ["survey", "first", "scan-date", "first-date"]) input(name).value = "";
   }
@@ -460,6 +493,7 @@ export function render(container, app) {
         `${result.width_m.toFixed(0)} × ${result.height_m.toFixed(0)} m, about ${result.area_m2.toFixed(0)} m² of ground.` +
         (result.area_m2 < GOOD_SCAN_M2 ? ` We suggest ${GOOD_SCAN_M2} m² or more. A smaller scan is refused more often.` : "") +
         (result.thinning > 1 ? ` This is a large scan, so 1 in every ${result.thinning} points is used.` : "") +
+        (state.lookedAt ? distanceWords(state.lookedAt, result.bounds) : "") +
         (input("scan-date").value ? " The day below comes from the file name. Please check it." : "");
     });
   });
@@ -507,23 +541,15 @@ export function render(container, app) {
       { source: source.url, height_reference: source.height_reference }, source.label);
   });
 
-  let protocols; // calling each one forgets it
-  let surrounded = false;
-  button("surroundings").addEventListener("click", () => {
-    surrounded = !surrounded;
-    if (surrounded) {
-      protocols ??= Object.entries({ gem15: reliefTile, gebco: depthTile }).map(([name, tile]) => app.registerMapProtocol(name, tile));
-      site.addBeneath(SURROUNDINGS, SURROUNDING_LAYERS);
-    } else site.remove(SURROUNDINGS, SURROUNDING_LAYERS);
-    button("surroundings").textContent = surrounded ? "Hide the surroundings" : "Show the surroundings";
-  });
-
   button("structures").addEventListener("click", async () => {
     const { scan } = state;
     const { map } = site;
     part("structures").textContent = "Looking…";
     site.zoomTo(scan.bounds);
-    site.addBeneath(STREET_SOURCE, STREET_LAYERS);
+    if (!maps.has("streets")) {
+      state.streetsForScan = true; // only for this scan, because nobody chose the map itself
+      setMap("streets", true);
+    }
     const answered = await new Promise((resolve) => {
       const giveUp = setTimeout(() => done(false), 20_000);
       // As a precaution, the map must say twice that all is loaded, with a redraw between. Asking too
@@ -596,6 +622,10 @@ export function render(container, app) {
     if (!result.passed) return;
     state.checked = result;
     state.pictures.change = result.picture;
+    if (maps.has("water")) {
+      setMap("water", false);
+      part("map-note").textContent = "Water change is off, because its colours could be mistaken for height change.";
+    }
     site.show("change", "Height change", result.picture, CHANGE_OPACITY);
     drawRamp();
     part("loss").textContent = `${result.change_scale_m} m lost`;
@@ -657,18 +687,31 @@ export function render(container, app) {
 
   // The public page can open the example, or pass on files dropped there -------------------------
 
-  function choose(name, file) {
+  function choose(name, ...files) {
     const chosen = new DataTransfer();
-    chosen.items.add(file);
+    for (const file of files) chosen.items.add(file);
     input(name).files = chosen.files;
     input(name).dispatchEvent(new Event("change"));
     return state.running;
   }
 
   async function receive({ origin, source, data }) {
-    if (origin !== location.origin || source !== window.parent || !Array.isArray(data?.fluxatlasFiles)) return;
-    const files = data.fluxatlasFiles;
-    await compareFiles(files, data.compare3d === true);
+    if (origin !== location.origin || source !== window.parent) return;
+    if (data?.fluxatlasView) return showView(data.fluxatlasView);
+    if (!Array.isArray(data?.fluxatlasFiles)) return;
+    await compareFiles(data.fluxatlasFiles, data.compare3d === true);
+    if (!state.scan) return;
+    if (data.survey?.length) await choose("survey", ...data.survey);
+    else if (data.search && !state.baseline) button("search").click();
+  }
+
+  // The place someone was looking at on the globe, with the same two maps. null means no place in particular.
+  function showView({ center, zoom }) {
+    state.lookedAt = center;
+    if (!center) return;
+    if (!state.scan && !state.saved) app.getMap()?.jumpTo({ center, zoom });
+    if (!maps.size) return; // they chose to have none
+    for (const name of ["relief", "satellite", "water", "streets"]) setMap(name, name === "satellite" || name === "water");
   }
 
   async function compareFiles(files, in3d) {
@@ -693,6 +736,7 @@ export function render(container, app) {
 
   const sample = new URLSearchParams(location.search).get("sample");
   if (sample === "undercut") {
+    for (const name of [...maps]) setMap(name, false); // there is no real ground around a made-up bank
     // Two made-up scans go through the same steps as anyone's own.
     let made;
     step("example3d", "Making an example bank", {}, (result) => { made = result; }).then(async () => {
@@ -720,9 +764,9 @@ export function render(container, app) {
     watched?.off("styledata", drawRamp);
     helper.stop();
     for (const each of [drawer, ...measurers]) each.remove();
-    site.remove(SURROUNDINGS, SURROUNDING_LAYERS);
-    site.remove(STREET_SOURCE, STREET_LAYERS);
-    for (const forget of protocols ?? []) forget();
+    watched?.off("styledata", drawMaps);
+    site.background(MAP_SOURCES, MAP_LAYERS, new Set());
+    for (const forget of protocols) forget();
     site.clear();
   };
 }

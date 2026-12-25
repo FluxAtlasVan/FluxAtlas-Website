@@ -95,3 +95,5 @@
   .fluxatlas-report figure > svg { max-height: 95mm; }
   .report-section { max-width: 115mm; }
 }
+.fluxatlas-spread::before, .fluxatlas-withdrew::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; background: #ff5f4b; }
+.fluxatlas-withdrew::before { margin-left: 10px; background: #ffd069; }

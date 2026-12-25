@@ -51,16 +51,22 @@ export class SiteMap {
   }
 
   // Background maps go beneath our pictures. Their names do not start with fluxatlas-, so nothing here moves them.
-  addBeneath(sources, layers) {
-    const first = this.map.getStyle().layers.find(({ id }) => id.startsWith("fluxatlas-"))?.id;
-    for (const [id, source] of Object.entries(sources)) if (!this.map.getSource(id)) this.map.addSource(id, source);
-    for (const layer of layers) if (!this.map.getLayer(layer.id)) this.map.addLayer(layer, first);
-  }
-
-  remove(sources, layers) {
+  // Shows the background maps whose choice is in wanted, in the order given, and removes the others.
+  // Does nothing to those already right, so it can be called whenever the map may have lost them.
+  background(sources, layers, wanted) {
     const map = this.getMap();
-    for (const { id } of layers) if (map?.getLayer(id)) map.removeLayer(id);
-    for (const id of Object.keys(sources)) if (map?.getSource(id)) map.removeSource(id);
+    if (!map?.getStyle()) return;
+    let above = map.getStyle().layers.find(({ id }) => id.startsWith("fluxatlas-"))?.id;
+    for (const { choice, ...layer } of layers.toReversed()) { // from the top down
+      const there = Boolean(map.getLayer(layer.id));
+      if (wanted.has(choice)) {
+        if (!map.getSource(layer.source)) map.addSource(layer.source, sources[layer.source]);
+        if (!there) map.addLayer(layer, above);
+        above = layer.id;
+      } else if (there) map.removeLayer(layer.id);
+    }
+    const used = new Set(layers.filter(({ choice }) => wanted.has(choice)).map(({ source }) => source));
+    for (const id of Object.keys(sources)) if (!used.has(id) && map.getSource(id)) map.removeSource(id);
   }
 
   // The pictures as they look now, bottom to top. The Layers panel can fade or hide them.

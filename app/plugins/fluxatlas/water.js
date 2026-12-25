@@ -1,4 +1,4 @@
-// Recolours the EU's Global Surface Water change tiles so that they read well on a dark globe.
+// Recolours the EU's Global Surface Water change tiles so that they read well on a map.
 // Their colours: green where water became more common between 1984-1999 and 2000-2021, red where it
 // became less common, black where nothing changed, white where there is no water.
 const TILES = "https://storage.googleapis.com/global-surface-water/tiles2021/change";

@@ -51,9 +51,7 @@ const titles = { sample: "Example: Cavendish, 2008 and 2020", own: "Your compari
 const pages = { sample: "../index.html?sample=cavendish", undercut: "../index.html?sample=undercut", own: "../index.html" };
 let cameFrom;
 
-function openWorkbench(kind, files = [], compare3d = false) {
-  cameFrom = document.activeElement;
-  for (const frame of Object.values(frames)) frame.hidden = true;
+function frameFor(kind) {
   if (!frames[kind]) {
     const frame = document.createElement("iframe");
     frame.title = "FluxAtlas workbench";
@@ -66,13 +64,47 @@ function openWorkbench(kind, files = [], compare3d = false) {
     $("#workbench").append(frame);
     frames[kind] = frame;
   }
-  const frame = frames[kind];
-  frame.hidden = false;
+  return frames[kind];
+}
+
+// Shows one workbench and hides the others.
+function bringForward(kind) {
+  const chosen = frameFor(kind);
+  for (const frame of Object.values(frames)) frame.hidden = frame !== chosen;
+  return chosen;
+}
+
+const tell = (frame, message) => frame.ready.then(() => frame.contentWindow.postMessage(message, location.origin));
+
+// Loads the visitor's workbench out of sight, at the place they are looking at. Returns a way to stop.
+// It cannot simply be hidden, because the map needs a size to start.
+function prepareWorkbench() {
+  bringForward("own");
+  $("#workbench").classList.add("preparing");
+  $("#workbench").inert = true;
+  $("#workbench").hidden = false;
+  return () => { $("#workbench").hidden = true; endPreparing(); };
+}
+function endPreparing() {
+  $("#workbench").classList.remove("preparing");
+  $("#workbench").inert = false;
+}
+const workbenchOpen = () => !$("#workbench").hidden && !$("#workbench").classList.contains("preparing");
+
+// more can hold: compare3d, survey (files), search (look for public terrain), and view (where the globe was).
+function openWorkbench(kind, files = [], more = {}) {
+  cameFrom = document.activeElement;
+  const frame = bringForward(kind);
+  $("#workbench").classList.toggle("fading", Boolean(more.view)); // from the globe it fades in
+  endPreparing();
   $("#workbench-title").textContent = titles[kind];
+  $("#close").textContent = more.view ? "← Back to the globe" : "← Back to the page";
   $("#workbench").hidden = false;
   document.body.classList.add("locked");
   $("#close").focus();
-  if (files.length) frame.ready.then(() => frame.contentWindow.postMessage({ fluxatlasFiles: files, compare3d }, location.origin));
+  const { view = { center: null }, ...rest } = more;
+  if (kind === "own") tell(frame, { fluxatlasView: view });
+  if (files.length) tell(frame, { fluxatlasFiles: files, ...rest });
 }
 
 function closeWorkbench() {
@@ -106,7 +138,7 @@ function takePair(list) {
   waiting = scans && files.length === 1 ? files : [];
   $("#drop-3d-message").textContent = ready ? "" : waiting.length
     ? `${files[0].name} is ready. Now add the scan from the other day.` : "Please choose two .las files.";
-  if (ready) openWorkbench("own", files, true);
+  if (ready) openWorkbench("own", files, { compare3d: true });
 }
 
 $("#files-3d").addEventListener("change", ({ target }) => { takePair(target.files); target.value = ""; });
@@ -132,7 +164,7 @@ new IntersectionObserver(async ([entry], observer) => {
   if (!entry.isIntersecting) return;
   observer.disconnect();
   const { startGlobe } = await import("./globe.js");
-  startGlobe({ openWorkbench });
+  startGlobe({ openWorkbench, prepareWorkbench, workbenchOpen });
 }, { rootMargin: "60% 0px" }).observe(globe);
 window.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !$("#workbench").hidden) closeWorkbench();

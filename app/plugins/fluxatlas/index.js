@@ -19,7 +19,7 @@ export default {
   version: "0.1.0",
   pluginApiVersion: "^1.0.0",
   activate(app) {
-    // A background map would tell its provider which area the client is looking at.
+    // GeoLibre's own background is not used. panel.js adds ours, which the client can switch off.
     app.setBasemap("");
     // web/deployment.json opens this panel at startup.
     app.registerRightPanel({

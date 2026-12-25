@@ -84,6 +84,12 @@ dd small { font-size: 0.62em; font-weight: 500; color: var(--soft); letter-spaci
 .places button[aria-pressed="true"] { background: #fff; color: var(--ink); }
 .places button:not([aria-pressed="true"]):hover, #goto button:hover { background: rgb(255 255 255 / 0.16); }
 #goto input { width: 190px; } #goto input::placeholder { color: #aab6c0; }
+#bearings { position: absolute; min-height: 44px; left: 14px; bottom: 44px; z-index: 2; display: flex; align-items: flex-end; gap: 10px; pointer-events: none; filter: drop-shadow(0 0 2px rgb(0 0 0 / 0.9)); }
+#bearings[hidden], .north[hidden] { display: none; }
+.north { width: 32px; height: 44px; padding: 2px; border: 0; border-radius: 6px; background: none; color: #fff; cursor: pointer; pointer-events: auto; }
+.north svg { display: block; width: 100%; height: 100%; fill: currentColor; }
+.north text { font: 600 11px system-ui, sans-serif; text-anchor: middle; }
+#bearings .maplibregl-ctrl-scale { box-sizing: border-box; height: 24px; padding: 0; border: solid #fff; border-width: 0 1.5px 1.5px; background: none; color: #fff; font: 13px/20px system-ui, sans-serif; text-align: center; }
 .cross { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; translate: -50% -50%; z-index: 2; pointer-events: none;
   background: linear-gradient(#fff, #fff) 50% / 1.5px 100% no-repeat, linear-gradient(#fff, #fff) 50% / 100% 1.5px no-repeat; filter: drop-shadow(0 0 2px #000); }
 #site { position: absolute; right: 16px; top: 80px; z-index: 3; width: min(370px, calc(100% - 32px)); max-height: calc(100% - 150px); overflow: auto;
@@ -97,6 +103,34 @@ dd small { font-size: 0.62em; font-weight: 500; color: var(--soft); letter-spaci
 #site li strong { display: block; }
 #site .note { font-size: 13.5px; margin-top: 10px; }
 .maplibregl-ctrl-bottom-left { z-index: 2; }
+
+/* Over the globe, so the place stays in view behind it. */
+#upload { position: absolute; inset: 0 0 0 auto; z-index: 4; width: min(380px, 100%); overflow: auto; padding: 24px 22px; font-size: 15px;
+  color: #fff; background: rgb(8 14 22 / 0.72); backdrop-filter: blur(14px); border-left: 1px solid rgb(255 255 255 / 0.18); animation: slide 0.45s ease-out; }
+@keyframes slide { from { transform: translateX(100%); } }
+#upload h3 { margin-bottom: 4px; }
+#upload-place { color: #cbd5de; }
+#upload h4, #upload legend { margin: 22px 0 8px; padding: 0; font-size: 15px; font-weight: 600; }
+#upload fieldset { border: 0; padding: 0; margin: 22px 0 0; }
+#upload legend { margin-top: 0; }
+#upload.leaving { opacity: 0; transition: opacity 0.2s; }
+.upload-drop, .upload-file, .upload-choice { position: relative; display: block; border-radius: 10px; cursor: pointer; }
+.upload-drop { padding: 20px 14px; border: 1.5px dashed rgb(255 255 255 / 0.55); text-align: center; overflow-wrap: anywhere; }
+.upload-drop strong, .upload-drop span { display: block; }
+.upload-choice { padding: 8px 0; }
+.upload-choice input { margin: 0 8px 0 0; accent-color: #fff; }
+.upload-file { margin: 2px 0 6px 24px; padding: 9px 12px; border: 1px solid rgb(255 255 255 / 0.4); overflow-wrap: anywhere; }
+.upload-drop:hover, .upload-file:hover { background: rgb(255 255 255 / 0.1); }
+.upload-drop input, .upload-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.upload-drop:focus-within, .upload-file:focus-within { outline: 3px solid #7ab4ff; outline-offset: 2px; }
+#upload-open { width: 100%; margin-top: 18px; }
+#upload-open:disabled { opacity: 0.45; cursor: default; }
+#upload-message { margin-top: 10px; color: #ffd069; }
+.upload-promise { margin-top: 18px; padding-top: 14px; border-top: 1px solid rgb(255 255 255 / 0.2); font-size: 13.5px; color: #cbd5de; }
+.upload-promise strong { display: block; color: #7ee2a0; }
+.globe-tools > * { transition: opacity 0.4s, visibility 0.4s; }
+.uploading .globe-tools > :not(#leave) { opacity: 0; visibility: hidden; }
+.uploading .globe-key { right: 404px; }
 
 .promise { display: block; margin-top: 14px; padding-top: 18px; border-top: 1px solid var(--line); }
 .promise strong { display: block; margin-bottom: 6px; color: #14713a; }
@@ -180,6 +214,9 @@ footer summary { cursor: pointer; margin-bottom: 8px; }
 
 #workbench { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; background: #fff; animation: rise 0.35s ease-out; }
 .workbench-bar { display: flex; align-items: center; gap: 16px; padding: 8px 14px; border-bottom: 1px solid var(--line); font-size: 15px; color: var(--soft); }
+#workbench.preparing { opacity: 0; pointer-events: none; animation: none; }
+#workbench.fading { animation: fade 0.7s ease-in-out; }
+@keyframes fade { from { opacity: 0; } }
 #workbench iframe { flex: 1; width: 100%; border: 0; }
 @keyframes rise { from { transform: translateY(6vh); opacity: 0; } }
 
@@ -197,6 +234,8 @@ footer summary { cursor: pointer; margin-bottom: 8px; }
   #globe.exploring #site { top: auto; bottom: 84px; max-height: 42%; }
   .globe-text { bottom: 13vh; right: 20px; }
   .globe-text p { margin: 10px 0 16px; }
-  .maplibregl-ctrl-scale { display: none; }
+  #bearings { top: 72px; bottom: auto; }
+  #upload { inset: auto 0 0; width: 100%; max-height: 72%; }
+  .uploading .globe-key { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .compare .photo { transition: none; } #workbench { animation: none; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .compare .photo { transition: none; } #workbench, #workbench.fading, #upload { animation: none; } }

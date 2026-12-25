@@ -1,6 +1,8 @@
 // Public background maps, shared by the workbench and the public page. Each provider can see which
-// area is being looked at, so the workbench only loads them after the client presses a button.
+// area is being looked at, which the workbench says beside its switches for them.
 // They are for finding your way: their pixels are 10 m or more, far too coarse to compare scans with.
+import { WATER_MAX_ZOOM } from "./water.js";
+
 const GEM15 = "https://data.source.coop/portolan-mirrors/gem-15-catalog/gem-15/terrain/gem-15-dsm-terrarium.pmtiles";
 const GEBCO = "https://wms.gebco.net/mapserv?service=WMS&request=GetMap&version=1.3.0&layers=GEBCO_LATEST_2&styles=" +
   "&crs=EPSG:3857&width=256&height=256&format=image/png&bbox=";
@@ -16,6 +18,11 @@ export const RELIEF = {
   type: "raster-dem", tileSize: TILE, maxzoom: 14, encoding: "terrarium", tiles: ["gem15://{z}/{x}/{y}"],
   attribution: "Relief: GEM-15, produced by Google (CC BY 4.0), gaps from Copernicus WorldDEM-30",
 };
+// Where water spread or withdrew, in 30 m squares. The tiles are drawn at half size, to look sharp.
+export const WATER = {
+  type: "raster", tileSize: 128, maxzoom: WATER_MAX_ZOOM, tiles: ["water://{z}/{x}/{y}"],
+  attribution: "Water change: EC JRC/Google",
+};
 // The sea floor in cells of about 450 m. Much of it is worked out from gravity, not measured.
 // shade is dark or light: how to draw its land, which shows only where the relief has none.
 export const depth = (shade) => ({
@@ -25,6 +32,25 @@ export const depth = (shade) => ({
 // The relief's own colours. reliefTile puts water at -1 m, which is left clear so that the sea floor shows.
 export const landColours = (stops) => ["interpolate", ["linear"], ["elevation"], -1, "rgba(0,0,0,0)",
   ...stops.flatMap(([metres, colour]) => [metres, colour])];
+
+// The workbench's maps, bottom to top. choice is the switch in the panel that each belongs to.
+export const MAP_SOURCES = { "map-satellite": SATELLITE, "map-relief": RELIEF, "map-depth": depth("light"), "map-water": WATER,
+  "map-streets": { type: "vector", url: "https://tiles.openfreemap.org/planet" } }; // roads and buildings from OpenStreetMap
+export const MAP_LAYERS = [
+  { choice: "relief", id: "map-depth", type: "raster", source: "map-depth" },
+  { choice: "relief", id: "map-land", type: "color-relief", source: "map-relief", paint: {
+    "color-relief-color": landColours([[0, "#d9dfd0"], [300, "#e4dfcb"], [1500, "#cfc2ab"], [4000, "#f4f3f1"]]) } },
+  // The satellite picture is only sharp enough to be useful from closer in.
+  { choice: "satellite", id: "map-satellite", type: "raster", source: "map-satellite", minzoom: 7, paint: {
+    "raster-opacity": ["interpolate", ["linear"], ["zoom"], 7, 0, 9, 1] } },
+  { choice: "relief", id: "map-shade", type: "hillshade", source: "map-relief", paint: { "hillshade-exaggeration": 0.35 } },
+  // Square pixels, so the real size of the data stays visible.
+  { choice: "water", id: "map-water", type: "raster", source: "map-water", paint: { "raster-resampling": "nearest" } },
+  { choice: "streets", id: "map-roads", type: "line", source: "map-streets", "source-layer": "transportation", minzoom: 13,
+    paint: { "line-color": "#b45309", "line-width": 3, "line-dasharray": [2, 1] } },
+  { choice: "streets", id: "map-buildings", type: "line", source: "map-streets", "source-layer": "building", minzoom: 13,
+    paint: { "line-color": "#b45309", "line-width": 2 } },
+];
 
 let archive;
 function openArchive() {
@@ -93,7 +119,6 @@ export async function depthTile({ url }, { signal }) {
 
 // Roads and buildings from OpenStreetMap -----------------------------------------------------
 
-export const STREETS = { type: "vector", url: "https://tiles.openfreemap.org/planet" };
 const PAVED = new Set(["motorway", "trunk", "primary", "secondary", "tertiary", "minor", "service", "rail"]);
 
 // Whether any part of a line or outline is inside [west, south, east, north].
