@@ -97,3 +97,14 @@
 }
 .fluxatlas-spread::before, .fluxatlas-withdrew::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; background: #ff5f4b; }
 .fluxatlas-withdrew::before { margin-left: 10px; background: #ffd069; }
+
+/* Shoreline history. */
+.fluxatlas .fluxatlas-shore-key { display: flex; gap: 8px; align-items: center; font-size: 12px; }
+.fluxatlas .fluxatlas-shore-key[hidden] { display: none; }
+.fluxatlas-shore-key i { flex: 0 0 120px; height: 6px; border-radius: 3px; background: linear-gradient(to right, #fdd9a0, #e8743b, #5b1a6e); }
+.fluxatlas-shore-chart { width: 100%; }
+.fluxatlas-shore-chart text { font-size: 11px; fill: currentColor; opacity: 0.75; }
+.fluxatlas-shore-chart .grid { stroke: rgb(128 128 128 / 0.3); }
+.fluxatlas-shore-chart polyline { fill: none; stroke: #257de0; stroke-width: 2; stroke-linejoin: round; }
+.fluxatlas-shore-chart circle { fill: #257de0; }
+.fluxatlas [data-part="shore-list"] button { padding: 1px 8px; font-size: 12px; }

@@ -91,12 +91,12 @@ export class SiteMap {
 }
 
 // Click to add corners. The shape is finished with finish(), a double click or Enter.
-// With line: true it draws one straight line, finished by its second click.
+// With line: true it draws one straight line, finished by its second click. With path: true, a line of many corners.
 // fill is the opacity inside a shape.
 // With single: true a new shape replaces the last one.
 export class Drawer {
-  constructor(site, name, { colour, fill = 0.25, line = false, single = line, onChange }) {
-    Object.assign(this, { site, colour, fill, line, single, onChange });
+  constructor(site, name, { colour, fill = 0.25, line = false, path = false, single = line, onChange }) {
+    Object.assign(this, { site, colour, fill, line, path, single, onChange });
     this.id = `fluxatlas-draw-${name}`;
     this.shapes = [];
     this.corners = null; // null when not drawing
@@ -141,7 +141,7 @@ export class Drawer {
       return Math.hypot(a.x - b.x, a.y - b.y) > 3;
     });
     this.stop();
-    if (corners.length >= (this.line ? 2 : 3)) this.shapes = this.single ? [corners] : [...this.shapes, corners];
+    if (corners.length >= (this.line || this.path ? 2 : 3)) this.shapes = this.single ? [corners] : [...this.shapes, corners];
     this.draw();
   }
 
@@ -152,7 +152,7 @@ export class Drawer {
   draw() {
     const { map } = this.site;
     const shape = (type, coordinates) => ({ type: "Feature", properties: {}, geometry: { type, coordinates } });
-    const features = this.shapes.map((corners) => (this.line
+    const features = this.shapes.map((corners) => (this.line || this.path
       ? shape("LineString", corners) : shape("Polygon", [[...corners, corners[0]]])));
     if (this.corners?.length) {
       features.push(shape("MultiPoint", this.corners));

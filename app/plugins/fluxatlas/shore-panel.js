@@ -1,0 +1,332 @@
+// The "Shoreline history" part of the panel. It needs no scan. The calculations are in shorelines.js.
+import { Drawer } from "./map.js";
+import { photosAt } from "./photos.js";
+import { CLOSE, SATELLITE_SHORES, australianShores, byAge, pacificTile, shoreLayers, shoresAt } from "./satellite-shores.js";
+import { joinPoints, linesFile, movement, movementWords, readLines } from "./shorelines.js";
+
+export const SHORE_PANEL = `
+    <section>
+      <details data-part="shore">
+      <summary><strong>Shoreline history</strong> <span class="fluxatlas-tag">Experimental</span></summary>
+      <p>See and measure how a shore or cliff edge moved over years or decades. No scan is needed.</p>
+      <label class="fluxatlas-inline"><input type="checkbox" name="shore-satellite"> Yearly shorelines from satellites</label>
+      <p class="fluxatlas-small" data-part="shore-note"></p>
+      <label>Open lines you have, such as a CoastSat result (.geojson)
+        <input name="shore-lines" type="file" accept=".geojson,.json"></label>
+      <p>Or trace an edge: switch on an aerial photo above, zoom in, and follow the top of the bank.</p>
+      <label>Year of the photo <input name="shore-year" type="number" min="1850" max="2100" step="1"></label>
+      <button type="button" data-action="shore-trace">Trace an edge</button>
+      <p data-part="shore-message" role="status"></p>
+      <ul data-part="shore-list"></ul>
+      <p class="fluxatlas-shore-key" data-part="shore-key" hidden><span>Oldest</span><i></i><span>Newest</span></p>
+      <p>Then draw a line square to the shore. Click once on land and once out on the water:</p>
+      <button type="button" data-action="shore-measure">Measure across the lines</button>
+      <div data-part="shore-result" role="status"></div>
+      <button type="button" data-action="shore-save">Save my lines (.geojson)</button>
+      <details class="fluxatlas-small"><summary>Give something back</summary>
+        <p><a href="https://www.coastsnap.com" target="_blank" rel="noopener">CoastSnap</a> turns phone photos from a fixed spot into
+          shorelines. Add photos at a station near you with their app, or
+          <a href="https://www.coastsnap.com/contact/contact" target="_blank" rel="noopener">ask them about a new station</a>.</p>
+        <p><a href="https://github.com/kvos/CoastSat" target="_blank" rel="noopener">CoastSat</a> maps sandy beaches from satellites. It
+          runs on your own computer. Its makers take problems and offers of measured shorelines
+          <a href="https://github.com/kvos/CoastSat/issues" target="_blank" rel="noopener">on GitHub</a>. The file saved above has a date on
+          every line, so it can be compared with their results.</p>
+        <p><a href="https://map.openaerialmap.org" target="_blank" rel="noopener">OpenAerialMap</a> takes drone pictures and lets anyone use
+          them. Ask whoever looks after the place first.</p>
+        <p>Nothing is sent from here. You choose what to share.</p>
+      </details>
+      </details>
+    </section>
+`;
+
+export class ShorePanel {
+  // on.step runs something in the worker, like step() in panel.js. on.changed says that a drawing began or ended.
+  constructor(app, site, container, on) {
+    Object.assign(this, { app, site, container, on });
+    this.lines = []; // the client's own: { date, when, name, parts }. Replaced, never changed in place, so draw() can tell.
+    this.australia = null;
+    this.tracer = new Drawer(site, "trace", { colour: "#be185d", path: true, onChange: () => this.traced() });
+    this.ruler = new Drawer(site, "across", { colour: "#111827", line: true, onChange: () => this.measure() });
+    const { map } = this;
+    this.moved = () => this.listSatellites();
+    this.redraw = () => this.draw();
+    map?.on("moveend", this.moved);
+    map?.on("styledata", this.redraw);
+    this.forget = app.registerMapProtocol("pacific", pacificTile);
+    this.input("shore-satellite").addEventListener("change", () => { this.draw(); this.listSatellites(); });
+    this.input("shore-lines").addEventListener("change", ({ target }) => this.open(target.files[0]));
+    this.button("shore-trace").addEventListener("click", () => (this.tracer.corners ? this.tracer.finish() : this.startTrace()));
+    this.button("shore-measure").addEventListener("click", () => (this.ruler.corners ? this.ruler.cancel() : this.ruler.start()));
+    this.button("shore-save").addEventListener("click", () => this.save());
+    this.refresh(false);
+    this.listSatellites();
+  }
+
+  say(text) { this.part("shore-message").textContent = text; }
+  get map() { return this.app.getMap(); }
+  get drawing() { return Boolean(this.tracer.corners || this.ruler.corners); }
+  part(name) { return this.container.querySelector(`[data-part="${name}"]`); }
+  input(name) { return this.container.querySelector(`input[name="${name}"]`); }
+  button(name) { return this.container.querySelector(`[data-action="${name}"]`); }
+
+  // busy: another step is running, or another drawing tool is in use.
+  refresh(busy) {
+    this.button("shore-trace").disabled = busy || Boolean(this.ruler.corners);
+    this.button("shore-measure").disabled = busy || Boolean(this.tracer.corners);
+    this.button("shore-save").disabled = busy || !this.lines.length;
+    this.input("shore-lines").disabled = busy || this.drawing;
+    this.button("shore-trace").textContent = this.tracer.corners ? "Finish the line" : "Trace an edge";
+    this.button("shore-measure").textContent = this.ruler.corners ? "Cancel" : "Measure across the lines";
+  }
+
+  // Satellites ------------------------------------------------------------------------------
+
+  covering() {
+    if (!this.input("shore-satellite").checked || !this.map) return null;
+    const { lng, lat } = this.map.getCenter();
+    return shoresAt([((lng + 540) % 360) - 180, lat]);
+  }
+
+  listSatellites() {
+    const note = this.part("shore-note");
+    const here = this.covering();
+    note.textContent = !this.input("shore-satellite").checked
+      ? `Ready-made for ${SATELLITE_SHORES.map(({ label }) => label).join(", and ")}. Switching it on shows the providers which area you look at.`
+      : !here ? "These do not cover the middle of the map. They exist for Australia and the Pacific islands so far."
+        : `${here.label}. Average sea level each year, from pixels of 30 m, so a cliff shows its foot, not its top. ` +
+          `Dots: red where the shore moves back, blue where it moves out. ${here.credit}.`;
+    this.draw();
+    if (here?.id === "australia") this.loadAustralia(note);
+  }
+
+  async loadAustralia(note) {
+    if (this.map.getZoom() < CLOSE - 1) {
+      note.textContent += " Zoom in to see them.";
+      return;
+    }
+    const [west, south, east, north] = this.map.getBounds().toArray().flat();
+    const [w, s, e, n] = this.australia?.bounds ?? [0, 0, 0, 0];
+    if (west >= w && south >= s && east <= e && north <= n) return; // already here
+    const [x, y] = [(east - west) / 4, (north - south) / 4];
+    const bounds = [west - x, south - y, east + x, north + y];
+    this.asking?.abort();
+    this.asking = new AbortController();
+    try {
+      const found = await australianShores(bounds, AbortSignal.any([this.asking.signal, AbortSignal.timeout(40_000)]));
+      this.australia = { bounds, ...found };
+      this.draw();
+    } catch (error) {
+      if (error.name !== "AbortError") note.textContent += ` They could not be loaded (${error.message}). Move the map to try again.`;
+    }
+  }
+
+  // The client's own lines ------------------------------------------------------------------
+
+  async open(file) {
+    if (!file) return;
+    const read = readLines(await file.text());
+    this.input("shore-lines").value = "";
+    if (read.refused) return this.say(`Refused: ${read.refused}`);
+    const { epsg, lines, undated } = read;
+    const add = () => {
+      this.lines = [...this.lines, ...lines.map((line) =>
+        ({ date: line.date, when: line.when, name: file.name, parts: line.points ? line.parts.flatMap(joinPoints) : line.parts }))];
+      this.changed();
+      const all = lines.flatMap(({ parts }) => parts.flat());
+      const edge = (axis, most) => all.reduce((found, place) => most(found, place[axis]), all[0][axis]);
+      this.site.zoomTo([edge(0, Math.min), edge(1, Math.min), edge(0, Math.max), edge(1, Math.max)]);
+      this.say(`Opened ${lines.length} dated ${lines.length === 1 ? "line" : "lines"}.${undated ? ` ${undated} without a date were left out.` : ""}`);
+    };
+    const flat = lines.flatMap(({ parts }) => parts.flat());
+    if (epsg === 4326) {
+      if (flat.some(([x, y]) => Math.abs(x) > 180 || Math.abs(y) > 90)) {
+        return this.say("Refused: the lines are not in longitude and latitude, and the file does not say what they are in.");
+      }
+      return add();
+    }
+    return this.on.step("degrees", "Placing the lines", { epsg, places: flat }, ({ places }) => {
+      let i = 0;
+      for (const line of lines) line.parts = line.parts.map((part) => part.map(() => places[i++]));
+      add();
+    });
+  }
+
+  startTrace() {
+    const year = Number(this.input("shore-year").value);
+    if (!(year >= 1850 && year <= new Date().getFullYear())) {
+      return this.say("Enter the year of the photo first. If it gives a range, use the middle.");
+    }
+    this.tracer.start();
+    this.say("Click along the edge. Double-click, or press Enter, to finish.");
+  }
+
+  // Runs whenever the tracer draws. A finished trace becomes one of the lines.
+  traced() {
+    if (!this.tracer.corners && this.tracer.shapes.length) {
+      const [corners] = this.tracer.shapes;
+      this.tracer.shapes = [];
+      const year = this.input("shore-year").value;
+      const box = this.container.querySelector('[data-map="photos"]');
+      const photo = box?.checked && photosAt(corners[0]).find(({ id }) => id === this.part("photo").value);
+      this.lines = [...this.lines, { date: year, when: Number(year) + 0.5, name: photo ? `traced on ${photo.label}` : "traced", parts: [corners] }];
+      this.tracer.draw();
+      this.changed();
+      this.say("Traced. Change the year and the photo to trace another.");
+    }
+    this.on.changed();
+  }
+
+  changed() {
+    const names = [...new Set(this.lines.map(({ name, date }) => (name.startsWith("traced") ? `${date}, ${name}` : name)))];
+    this.part("shore-list").replaceChildren(...names.map((name) => {
+      const mine = (line) => (line.name.startsWith("traced") ? `${line.date}, ${line.name}` : line.name) === name;
+      const item = document.createElement("li");
+      const count = this.lines.filter(mine).length;
+      const remove = Object.assign(document.createElement("button"), { type: "button", textContent: "Remove" });
+      remove.addEventListener("click", () => { this.lines = this.lines.filter((line) => !mine(line)); this.changed(); });
+      item.append(`${name}${count > 1 ? ` (${count} lines)` : ""} `, remove);
+      return item;
+    }));
+    this.draw();
+    this.measure();
+    this.on.changed();
+  }
+
+  save() {
+    const link = Object.assign(document.createElement("a"), { download: "shorelines.geojson",
+      href: URL.createObjectURL(new Blob([linesFile(this.lines)], { type: "application/geo+json" })) });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+  }
+
+  // Measuring -------------------------------------------------------------------------------
+
+  satelliteLines() {
+    const here = this.covering();
+    if (!here) return [];
+    const features = here.id === "australia" ? this.australia?.lines.features ?? []
+      : this.map.getSource("shore-pacific") ? this.map.querySourceFeatures("shore-pacific", { sourceLayer: "shorelines_annual" }) : [];
+    return features.map(({ geometry, properties: { year } }) => ({ date: String(year), when: Number(year) + 0.5,
+      parts: geometry.type === "LineString" ? [geometry.coordinates] : geometry.coordinates }));
+  }
+
+  measure() {
+    this.on.changed();
+    const result = this.part("shore-result");
+    const [across] = this.ruler.shapes;
+    result.replaceChildren();
+    if (this.ruler.corners || !across) return;
+    const here = this.covering();
+    const groups = [["Your lines", this.lines], [here && `Satellites, ${here.label}`, this.satelliteLines()]].filter(([name, lines]) => name && lines.length);
+    const add = (tag, text) => result.append(Object.assign(document.createElement(tag), { textContent: text }));
+    if (!groups.length) add("p", "There are no lines to measure yet. Open, trace or switch on some first.");
+    for (const [name, lines] of groups) {
+      const found = movement(lines, across);
+      if (lines !== this.lines) result.dataset.satellite = JSON.stringify({ rate: found.rate, range: found.range }); // for the tests
+      if (here && lines !== this.lines && this.map.getZoom() < CLOSE) add("p", `${name}: zoom in further to measure these.`);
+      else if (found.refused) add("p", `${name}: ${found.refused}`);
+      else {
+        add("p", `${name}. ${movementWords(found)}`);
+        if (found.unclear.length) add("p", `Left out because they cross more than once: ${found.unclear.slice(0, 8).join(", ")}${found.unclear.length > 8 ? " and more" : ""}.`);
+        result.append(this.chart(found.rows));
+      }
+    }
+    if (groups.length) {
+      const note = document.createElement("p");
+      note.className = "fluxatlas-small";
+      note.textContent = "The range covers only the scatter of the lines. It leaves out errors they share: photos can be metres out of place, " +
+        "and satellite shorelines also move with sand, storms and tide. We suggest treating less than about 10 m between two photos as unproven.";
+      result.append(note);
+    }
+  }
+
+  // Position against time, with the water at the top.
+  chart(rows) {
+    const [width, height, left, right, top, bottom] = [340, 120, 40, 8, 8, 20];
+    const metres = rows.map((row) => row.metres);
+    const [low, high] = [Math.min(...metres), Math.max(...metres)];
+    const [first, last] = [rows[0].when, rows.at(-1).when];
+    const x = (when) => left + ((when - first) / (last - first)) * (width - left - right);
+    const y = (value) => top + ((high - value) / (high - low || 1)) * (height - top - bottom);
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", `Position of the line from ${rows[0].date} to ${rows.at(-1).date}. Higher is further towards the water.`);
+    svg.setAttribute("class", "fluxatlas-shore-chart");
+    const draw = (tag, attributes, text) => {
+      const item = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      for (const [name, value] of Object.entries(attributes)) item.setAttribute(name, value);
+      if (text) item.textContent = text;
+      svg.append(item);
+      return item;
+    };
+    for (const [value, text] of [[high, `${(high - rows[0].metres).toFixed(0)} m`], [low, `${(low - rows[0].metres).toFixed(0)} m`]]) {
+      draw("line", { x1: left, x2: width - right, y1: y(value), y2: y(value), class: "grid" });
+      draw("text", { x: left - 5, y: y(value) + 4, "text-anchor": "end" }, text);
+    }
+    draw("polyline", { points: rows.map((row) => `${x(row.when)},${y(row.metres)}`).join(" ") });
+    for (const row of rows) {
+      const dot = draw("circle", { cx: x(row.when), cy: y(row.metres), r: rows.length > 60 ? 2 : 3.5 });
+      dot.append(Object.assign(document.createElementNS("http://www.w3.org/2000/svg", "title"),
+        { textContent: `${row.date}: ${(row.metres - rows[0].metres).toFixed(1)} m` }));
+    }
+    draw("text", { x: left, y: height - 5 }, rows[0].date);
+    draw("text", { x: width - right, y: height - 5, "text-anchor": "end" }, rows.at(-1).date);
+    return svg;
+  }
+
+  // Drawing ---------------------------------------------------------------------------------
+
+  // Puts the lines on the map, or takes them off. Safe to call again at any time.
+  draw() {
+    const { map } = this;
+    if (!map?.getStyle()) return;
+    const here = this.covering();
+    const set = (id, source, layers) => {
+      if (source && !map.getSource(id)) map.addSource(id, source);
+      for (const layer of layers) {
+        if (!source && map.getLayer(layer.id)) map.removeLayer(layer.id);
+        if (source && !map.getLayer(layer.id)) {
+          const above = map.getStyle().layers.find((other) => other.id.startsWith("fluxatlas-draw-"))?.id;
+          map.addLayer({ source: id, ...layer }, above);
+        }
+      }
+      if (!source && map.getSource(id)) map.removeSource(id);
+    };
+    const loaded = here?.id === "australia" && this.australia;
+    for (const shore of SATELLITE_SHORES) {
+      const on = here === shore && (shore.id === "pacific" || loaded);
+      const { sources, layers } = shoreLayers(shore, this.australia ?? {});
+      for (const [id, source] of Object.entries(sources)) set(id, on && source, layers.filter((layer) => layer.source === id));
+    }
+    if (loaded && this.drawn !== this.australia) {
+      map.getSource("shore-australia").setData(this.australia.lines);
+      map.getSource("shore-australia-rates").setData(this.australia.rates);
+      this.drawn = this.australia;
+    }
+    if (!loaded) this.drawn = null;
+
+    const ages = this.lines.map(({ when }) => when);
+    const [first, last] = [Math.min(...ages), Math.max(...ages)];
+    const mine = { type: "FeatureCollection", features: this.lines.map(({ when, parts }) => ({ type: "Feature",
+      properties: { age: last > first ? (when - first) / (last - first) : 1 }, geometry: { type: "MultiLineString", coordinates: parts } })) };
+    set("shore-mine", this.lines.length > 0 && { type: "geojson", data: mine },
+      [{ id: "shore-mine-lines", type: "line", paint: { "line-color": byAge(["get", "age"]), "line-width": 2.5 } }]);
+    if (this.lines.length && this.shown !== this.lines) {
+      map.getSource("shore-mine").setData(mine);
+      this.shown = this.lines;
+    }
+    this.part("shore-key").hidden = !here && this.lines.length < 2;
+  }
+
+  close() {
+    this.map?.off("moveend", this.moved);
+    this.map?.off("styledata", this.redraw);
+    this.tracer.remove();
+    this.ruler.remove();
+    this.lines = [];
+    this.input("shore-satellite").checked = false;
+    this.draw();
+    this.forget?.();
+  }
+}

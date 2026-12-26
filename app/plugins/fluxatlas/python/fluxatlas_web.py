@@ -56,11 +56,11 @@ def terrain_crs(epsg) -> CRS:
 
 
 def any_crs(epsg) -> CRS:
-    """The horizontal system of a picture, which may also be in degrees."""
+    """The horizontal system of a picture or of lines, which may also be in degrees."""
     try:
         return _horizontal(CRS.from_epsg(int(epsg)))
     except Exception as error:
-        raise FileError("The picture does not name a standard coordinate system (EPSG code).") from error
+        raise FileError("The file does not name a standard coordinate system (EPSG code).") from error
 
 
 def picture_for_map(pixels, west, north, across, down, crs: CRS):

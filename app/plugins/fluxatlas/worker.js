@@ -100,6 +100,8 @@ const commands = {
       part.across, part.down, part.epsg));
     return { ...result, shrunk: part.across > 1.5 * part.sharpest };
   },
+  // Places in another coordinate system, as longitude and latitude.
+  degrees: ({ epsg, places }) => call("to_degrees", epsg, places),
   search: ({ bounds }) => searchTerrain(bounds),
   // source is a File, or one of the sources that search returned.
   async terrain({ source }) {

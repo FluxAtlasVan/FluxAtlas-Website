@@ -4,6 +4,7 @@ import { Drawer, SiteMap } from "./map.js";
 import { download, openReport } from "./report.js";
 import { drawSection, drawSlice } from "./section.js";
 import { PHOTO_LAYERS, PHOTO_SOURCES, photosAt } from "./photos.js";
+import { SHORE_PANEL, ShorePanel } from "./shore-panel.js";
 import { MAP_LAYERS, MAP_SOURCES, depthTile, reliefTile, structuresIn } from "./surroundings.js";
 import { openView } from "./view3d.js";
 import { waterTile } from "./water.js";
@@ -53,7 +54,7 @@ const PANEL = `
         <p>Your picture is opened on this computer and never sent. It is for looking at: nothing is measured from it.</p>
       </details>
     </section>
-
+${SHORE_PANEL}
     <section>
       <h3>1. Scan</h3>
       <label>Georeferenced LAS file <input name="scan" type="file" accept=".las"></label>
@@ -262,6 +263,7 @@ export function render(container, app) {
   const lineDrawer = new Drawer(site, "line", { colour: "#7c3aed", line: true, onChange: () => measured(lineDrawer) });
   const sliceDrawer = new Drawer(site, "slice", { colour: "#0f766e", line: true, onChange: () => sliced() });
   const measurers = [areaDrawer, lineDrawer, sliceDrawer];
+  let shore; // made once the maps are up
   const state = { busy: false, scan: null, baseline: null, sources: [], measured: new Map(), results: {}, saved: null, checked: null, pictures: {} };
 
   const helper = new Helper(({ progress, stage }) => {
@@ -339,6 +341,7 @@ export function render(container, app) {
   watched?.on("styledata", drawMaps);
   watched?.on("moveend", listPhotos);
   listPhotos();
+  shore = new ShorePanel(app, site, container, { step, changed: refresh });
 
   // What is still missing before the scan can be aligned, or "".
   function needed() {
@@ -356,7 +359,7 @@ export function render(container, app) {
 
   function refresh() {
     const drawing = drawer.corners !== null;
-    const measuring = measurers.some(({ corners }) => corners);
+    const measuring = measurers.some(({ corners }) => corners) || Boolean(shore?.drawing);
     const count = drawer.shapes.length;
     const stableM2 = drawer.shapes.reduce((sum, shape) => sum + areaM2(shape), 0);
     const whole = input("whole").checked;
@@ -367,9 +370,10 @@ export function render(container, app) {
     button("clear").disabled = state.busy || measuring || (!count && !drawing);
     button("structures").disabled = state.busy || !state.scan;
     button("align").disabled = state.busy || drawing || measuring || needed() !== "";
+    shore?.refresh(state.busy || drawing || measurers.some(({ corners }) => corners));
     part("needed").textContent = needed();
     part("first-day").hidden = !state.baseline?.relative_only;
-    const others = (mine) => state.busy || drawing || measurers.some((one) => one !== mine && one.corners);
+    const others = (mine) => state.busy || drawing || shore?.drawing || measurers.some((one) => one !== mine && one.corners);
     const phones = Boolean(state.scan && state.baseline?.relative_only);
     part("three-needs").hidden = phones;
     button("compare3d").disabled = measuring || others() || !phones;
@@ -858,7 +862,8 @@ export function render(container, app) {
     for (const each of [drawer, ...measurers]) each.remove();
     watched?.off("styledata", drawMaps);
     watched?.off("moveend", listPhotos);
-    site.background(MAP_SOURCES, MAP_LAYERS, new Set());
+    shore.close();
+    site.background(mapSources, mapLayers, new Set());
     for (const forget of protocols) forget();
     site.clear();
   };

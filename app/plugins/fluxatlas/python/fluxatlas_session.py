@@ -97,6 +97,13 @@ class Session:
         """A part of the map, in a picture's own coordinates (west, south, east, north)."""
         return [float(v) for v in Transformer.from_crs(4326, any_crs(epsg), always_xy=True).transform_bounds(*bounds)]
 
+    def to_degrees(self, epsg, places) -> dict:
+        east, north = np.asarray(places, float).T
+        longitude, latitude = degrees(any_crs(epsg)).transform(east, north)
+        if not np.isfinite(longitude).all() or not np.isfinite(latitude).all():
+            raise FileError("Some places in this file are outside its coordinate system.")
+        return dict(places=np.column_stack([longitude, latitude]).tolist())
+
     def show_image(self, pixels, rows, columns, west, north, across, down, epsg) -> dict:
         pixels = np.asarray(pixels, np.uint8).reshape(rows, columns, 4)
         self.pictures["image"], (west, south, east, north) = picture_for_map(pixels, west, north, across, down, any_crs(epsg))
