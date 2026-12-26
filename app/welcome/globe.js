@@ -1,9 +1,11 @@
 // The spinning globe, and what public data exists at a place the visitor chooses.
 import * as maplibregl from "./maplibre/maplibre-gl.mjs";
-import { searchTerrain } from "../plugins/fluxatlas/terrain.js";
+import { searchTerrain } from "../plugins/fluxatlas/providers.js";
 import { RELIEF, SATELLITE, WATER, depth, depthTile, landColours, reliefTile } from "../plugins/fluxatlas/surroundings.js";
 import { addBearings } from "./bearings.js";
 import { FADE_MS, fader } from "./fade.js";
+import { pictureHistory } from "./history.js";
+import { shorelines } from "./shorelines.js";
 import { yearsWithHeights } from "./lidar.js";
 import { waterNear, waterTile } from "../plugins/fluxatlas/water.js";
 import { uploadPanel } from "./upload.js";
@@ -98,6 +100,9 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
   }
   requestAnimationFrame(spin);
 
+  // The buttons at the top take one to three rows. The information panel starts below them.
+  new ResizeObserver(([{ target }]) => globe.style.setProperty("--tools", `${target.offsetHeight}px`)).observe($(".globe-tools"));
+
   function explore(on) {
     exploring = on;
     globe.classList.toggle("exploring", on);
@@ -108,7 +113,9 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
     if (on) {
       $("#leave").focus();
     } else {
+      if (base === "years") base = "satellite";
       showStop(null);
+      showBase();
       map.jumpTo({ center: [map.getCenter().lng, 28], zoom: startZoom(), bearing: 0, pitch: 0 });
       globe.scrollIntoView({ behavior: "instant" });
       $("#explore").focus({ preventScroll: true });
@@ -152,8 +159,19 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
     button.addEventListener("click", () => { showStop(null); go(PLACES[button.dataset.place]); });
   }
 
+  const shores = shorelines(map, maplibregl.addProtocol);
+  const past = pictureHistory(map, "depth", (year) => shores.picture(year));
   let base = "satellite";
   function showBase() {
+    if (stop && base === "years") base = "satellite"; // a stop has its own pictures
+    const years = base === "years";
+    past.set(years);
+    shores.set(years);
+    globe.classList.toggle("years", years);
+    // The colours for water, and the example, would hide the pictures.
+    map.setLayoutProperty("water", "visibility", stop || years ? "none" : "visible");
+    map.setLayoutProperty("example", "visibility", years ? "none" : "visible");
+    $("#water-key").hidden = Boolean(stop) || years;
     const relief = base === "relief";
     for (const id of ["depth", "relief", "shade"]) map.setLayoutProperty(id, "visibility", relief ? "visible" : "none");
     // The close-up satellite picture is blank at the glacier, because of cloud, so the map fades to dark.
@@ -162,7 +180,12 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
     for (const button of document.querySelectorAll("[data-base]")) button.setAttribute("aria-pressed", button.dataset.base === base);
   }
   for (const button of document.querySelectorAll("[data-base]")) {
-    button.addEventListener("click", () => { base = button.dataset.base; showBase(); });
+    button.addEventListener("click", () => {
+      base = button.dataset.base;
+      if (base === "years" && stop) showStop(null);
+      else showBase();
+      refresh();
+    });
   }
 
   // The two pictures of the island take turns.
@@ -203,9 +226,7 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
       if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", id === name ? "visible" : "none");
       $(`[data-height=${id}]`).setAttribute("aria-pressed", id === name);
     }
-    map.setLayoutProperty("water", "visibility", name ? "none" : "visible");
     showBase();
-    $("#water-key").hidden = Boolean(name);
     $("#height-key").hidden = !(name in HEIGHTS);
     refresh();
   }
@@ -271,12 +292,17 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
     if (card.hidden) return;
     body.replaceChildren();
     add(body, "h3", "Is this your site?");
-    add(body, "p", "Each square of the water map is about 30 m wide. A bank can retreat for years before one changes colour.");
+    add(body, "p", base === "years" ? "Satellite squares are 10 to 30 m wide. A bank can retreat for years before that shows."
+      : "Each square of the water map is about 30 m wide. A bank can retreat for years before one changes colour.");
     add(body, "button", "Compare scans of this place", { className: "button", type: "button", id: "compare-here", style: "margin-top:14px" })
       .addEventListener("click", showUpload);
+    if (base !== "years") {
+      add(body, "button", "See it through the years", { className: "button plain", id: "years-here", type: "button", style: "margin-top:14px" })
+        .addEventListener("click", () => $('[data-base="years"]').click());
+    }
     add(body, "button", "What public data is here?", { className: "button plain", id: "look-here", type: "button", style: "margin-top:14px" })
       .addEventListener("click", look);
-    add(body, "p", "This asks Canadian and US government catalogues about the area under the cross, so they will see which place you chose.", { className: "note" });
+    add(body, "p", "This asks the public lidar services that cover the area under the cross, so they will see which place you chose.", { className: "note" });
   }
   map.on("moveend", () => { if (exploring) refresh(); });
   // Shown only once the map has stopped, so that arriving does not wipe an answer.
@@ -333,11 +359,12 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
 
   async function findLidar(lng, lat) {
     const { sources, failed } = await searchTerrain([lng - 0.001, lat - 0.001, lng + 0.001, lat + 0.001]);
-    return { failed, years: await yearsWithHeights(sources, lng, lat) };
+    const undated = [...new Set(sources.filter(({ year }) => !year).map(({ provider }) => provider))];
+    return { failed, undated, years: await yearsWithHeights(sources, lng, lat) };
   }
 
   function show(water, terrain) {
-    const { years, failed } = terrain.value ?? { years: [], failed: ["the lidar catalogues"] };
+    const { years, undated, failed } = terrain.value ?? { years: [], undated: [], failed: ["the lidar catalogues"] };
     const newest = years.at(-1);
     body.replaceChildren();
     add(body, "h3", "What is known here");
@@ -347,10 +374,11 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
       : counts.spread + counts.withdrew === 0 ? "No change within 500 m that a 30 m square can show."
         : `Within 500 m: ${[counts.spread && "water spread", counts.withdrew && "water withdrew"].filter(Boolean).join(" and ")}.`);
     row(list, "Detailed ground height (1 m lidar)", years.length ? `Surveyed within about 500 m in ${years.join(", ")}.`
-      : failed.length ? "None found, but not every catalogue answered."
-        : "None found. We only search Canada and the United States.");
+      : undated.length ? `${undated.join(" and ")} may cover it, with surveys of mixed dates.`
+        : failed.length ? "None found, but not every catalogue answered."
+          : "None found that a browser can read. A national agency may still have some.");
     row(list, "What is missing", newest ? `Anything since ${newest}, and detail finer than 1 m.`
-      : "Detailed height, on any date.");
+      : undated.length ? "The date of each survey, and detail finer than about 1 m." : "Detailed height, on any date.");
     row(list, "What you could add", newest
       ? "A phone scan now. It can be compared with the lidar if the ground nearby has stayed the same."
       : "A phone scan now, as your starting point, and another after the next storm or thaw.");

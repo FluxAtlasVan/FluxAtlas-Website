@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' data: blob: https://datacube.services.geo.ca https://canelevation-dem.s3.ca-central-1.amazonaws.com https://tnmaccess.nationalmap.gov https://prd-tnm.s3.amazonaws.com https://tiles.maps.eox.at/wmts/ https://data.source.coop/portolan-mirrors/gem-15-catalog/ https://wms.gebco.net/mapserv https://storage.googleapis.com/global-surface-water/ https://tiles.openfreemap.org/planet https://tiles.openfreemap.org/planet/ https://gibs.earthdata.nasa.gov; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' blob: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; worker-src 'self' blob:; form-action 'self'; object-src 'none'; base-uri 'self'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' data: blob: https://datacube.services.geo.ca https://canelevation-dem.s3.ca-central-1.amazonaws.com https://tnmaccess.nationalmap.gov https://prd-tnm.s3.amazonaws.com https://srsp-open-data.s3.eu-west-2.amazonaws.com https://service.pdok.nl https://geo.api.vlaanderen.be https://data.geopf.fr https://dgm.stac.lgln.niedersachsen.de https://dom.stac.lgln.niedersachsen.de https://dgm1.s3.eu-de.cloud-object-storage.appdomain.cloud https://dom1.s3.eu-de.cloud-object-storage.appdomain.cloud https://www.geodaten-mv.de https://wcs.geonorge.no https://teenus.maaamet.ee https://data.geo.admin.ch https://nz-elevation.s3-ap-southeast-2.amazonaws.com https://tiles.maps.eox.at/wmts/ https://data.source.coop/portolan-mirrors/gem-15-catalog/ https://wms.gebco.net/mapserv https://tiles.mapterhorn.com/ https://storage.googleapis.com/global-surface-water/ https://tiles.openfreemap.org/planet https://tiles.openfreemap.org/planet/ https://data.geopf.fr/wmts https://www.ign.es/wmts/pnoa-ma https://www.ign.es/wms/pnoa-historico https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/ https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/2025_ortho25/EPSG:3857/ https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/2024_ortho25/EPSG:3857/ https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/2023_ortho25/EPSG:3857/ https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/2022_ortho25/EPSG:3857/ https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/2020_ortho25/EPSG:3857/ https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/2019_ortho25/EPSG:3857/ https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/2018_ortho25/EPSG:3857/ https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/2017_ortho25/EPSG:3857/ https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/2016_ortho25/EPSG:3857/ https://geo.api.vlaanderen.be/OMWRGBMRVL/wmts https://opendata.lgln.niedersachsen.de/doorman/noauth/dop_wms https://www.geodaten-mv.de/dienste/adv_dop https://tiles.maaamet.ee/tm/tms/1.0.0/foto@GMC/ https://ortos.dgterritorio.gov.pt/wms/ortosat2023 https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/ https://mapsneu.wien.gv.at/basemap/bmaporthofoto30cm/normal/google3857/ https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/ https://cyberjapandata.gsi.go.jp/xyz/gazo1/ https://cyberjapandata.gsi.go.jp/xyz/ort_old10/ https://geonb.snb.ca/arcgis/rest/services/GeoNB_Basemap_Imagery/MapServer/export https://mapas.ide.uy/geoserver-raster/ows https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage https://gibs.earthdata.nasa.gov https://planetarycomputer.microsoft.com/api/ https://s3.us-west-2.amazonaws.com/dep-public-data/dep_ls_coastlines/dep_ls_coastlines_0-7-0-55.pmtiles https://geoserver.dea.ga.gov.au/geoserver/wfs; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' blob: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; worker-src 'self' blob:; form-action 'self'; object-src 'none'; base-uri 'self'">
     <meta name="robots" content="noindex, nofollow">
     <script data-fluxatlas>{
       let ours = window.parent === window;
@@ -70,7 +70,7 @@
       <div class="globe-text">
         <h2 id="globe-title">Where water has moved, worldwide.</h2>
         <p>Satellites have tracked rivers, coasts, lakes and reservoirs from 1984 to 2021, in 30 m squares.
-          Zoom in to your site, and see where that detail runs out.</p>
+          Zoom in to your site to step through its pictures since 1984, and see where that detail runs out.</p>
         <button class="button light" type="button" id="explore">Explore the globe</button>
       </div>
       <p class="key globe-key" id="water-key"><span class="spread">Water spread</span><span class="withdrew">Water withdrew</span></p>
@@ -96,6 +96,7 @@
           <span>Map</span>
           <button type="button" data-base="satellite" aria-pressed="true">Satellite</button>
           <button type="button" data-base="relief" aria-pressed="false">Relief and sea floor</button>
+          <button type="button" data-base="years" aria-pressed="false">Through the years</button>
         </div>
         <form id="goto"><input name="where" aria-label="Latitude, longitude" placeholder="Latitude, longitude"
           autocomplete="off"><button type="submit">Go</button></form>
@@ -103,6 +104,22 @@
       <p class="key globe-key" id="height-key" hidden><span class="lost">Lower</span><span class="gained">Higher</span></p>
       <p class="key globe-key" id="delta-key" hidden><strong id="delta-year"></strong><span class="spread">Now sea</span>
         <button type="button" id="delta-fade">Pause</button></p>
+      <div id="history" class="empty" hidden>
+        <p role="status"><strong id="history-title"></strong> <span id="history-about"></span></p>
+        <div class="history-steps">
+          <button type="button" id="history-play">Play</button>
+          <span id="history-first"></span>
+          <input type="range" id="history-slider" min="0" max="0" step="1" aria-label="Year of the picture">
+          <span id="history-last"></span>
+          <button type="button" id="history-another">Another day</button>
+        </div>
+        <div id="history-shore" hidden>
+          <label><input type="checkbox" id="history-shores" checked> Yearly shorelines
+            <span class="shore-key"><span>oldest</span><i></i><span>newest</span></span></label>
+          <p class="note" id="history-shore-note" role="status"></p>
+        </div>
+        <p class="note">Microsoft's picture catalogue and the area's own agencies can see which area you look at.</p>
+      </div>
       <div id="bearings" hidden></div>
       <aside id="upload" aria-labelledby="upload-title" hidden>
         <h3 id="upload-title">Compare scans of this place</h3>
@@ -157,7 +174,8 @@
         </div>
         <ol class="steps">
           <li><strong>Choose what to compare with.</strong> Your own survey, your first scan, or public lidar
-            found for you in Canada and the United States.</li>
+            found for you in twelve places so far, from Canada to New Zealand.
+            <a href="data.html">See what your country shares</a>.</li>
           <li><strong>Outline ground that has not moved.</strong> A road, a rock, firm land behind the edge.</li>
           <li><strong>Let it align.</strong> About half a minute. If the fit is doubtful, it says so and stops.</li>
           <li><strong>Measure.</strong> Draw around an area, or across an edge. Then make a report to print or share.</li>
@@ -212,7 +230,7 @@
         <tbody>
         <tr><th scope="row">Phone scans with each other</th><td>Works now, for change between your own dates</td></tr>
         <tr><th scope="row">Two phone scans in 3D, under overhangs too</th><td>Experimental. Distances only, tested on made-up banks</td></tr>
-        <tr><th scope="row">A phone scan with public lidar</th><td>Works now, in much of Canada and the United States</td></tr>
+        <tr><th scope="row">A phone scan with public lidar</th><td>Works now, where surveyed, in Canada, the United States, Scotland, France, the Netherlands, Flanders, Norway, Estonia, Switzerland, New Zealand and part of northern Germany</td></tr>
         <tr><th scope="row">A phone scan with a drone or survey height map</th><td>Works now, from a GeoTIFF file</td></tr>
         <tr><th scope="row">Satellite maps</th><td>For context on the globe. Too coarse to measure one bank</td></tr>
         <tr><th scope="row">Many scans joined into one shared map</th><td>Planned</td></tr>

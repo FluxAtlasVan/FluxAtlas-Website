@@ -1,6 +1,6 @@
 // Public background maps, shared by the workbench and the public page. Each provider can see which
 // area is being looked at, which the workbench says beside its switches for them.
-// They are for finding your way: their pixels are 10 m or more, far too coarse to compare scans with.
+// They are for finding your way, not for comparing scans with. Aerial photos are in photos.js.
 import { WATER_MAX_ZOOM } from "./water.js";
 
 const GEM15 = "https://data.source.coop/portolan-mirrors/gem-15-catalog/gem-15/terrain/gem-15-dsm-terrarium.pmtiles";
@@ -18,6 +18,12 @@ export const RELIEF = {
   type: "raster-dem", tileSize: TILE, maxzoom: 14, encoding: "terrarium", tiles: ["gem15://{z}/{x}/{y}"],
   attribution: "Relief: GEM-15, produced by Google (CC BY 4.0), gaps from Copernicus WorldDEM-30",
 };
+// Bare ground from public lidar, 0.25 to 5 m, in about 40 countries. Elsewhere it is the 30 m Copernicus map.
+// Surveys of different years are joined in it, so it is not offered as a baseline.
+const LIDAR = {
+  type: "raster-dem", tileSize: 512, maxzoom: 17, encoding: "terrarium", tiles: ["https://tiles.mapterhorn.com/{z}/{x}/{y}.webp"],
+  attribution: '<a href="https://mapterhorn.com/attribution">© Mapterhorn</a>',
+};
 // Where water spread or withdrew, in 30 m squares. The tiles are drawn at half size, to look sharp.
 export const WATER = {
   type: "raster", tileSize: 128, maxzoom: WATER_MAX_ZOOM, tiles: ["water://{z}/{x}/{y}"],
@@ -34,7 +40,7 @@ export const landColours = (stops) => ["interpolate", ["linear"], ["elevation"],
   ...stops.flatMap(([metres, colour]) => [metres, colour])];
 
 // The workbench's maps, bottom to top. choice is the switch in the panel that each belongs to.
-export const MAP_SOURCES = { "map-satellite": SATELLITE, "map-relief": RELIEF, "map-depth": depth("light"), "map-water": WATER,
+export const MAP_SOURCES = { "map-satellite": SATELLITE, "map-relief": RELIEF, "map-depth": depth("light"), "map-water": WATER, "map-lidar": LIDAR,
   "map-streets": { type: "vector", url: "https://tiles.openfreemap.org/planet" } }; // roads and buildings from OpenStreetMap
 export const MAP_LAYERS = [
   { choice: "relief", id: "map-depth", type: "raster", source: "map-depth" },
@@ -44,6 +50,7 @@ export const MAP_LAYERS = [
   { choice: "satellite", id: "map-satellite", type: "raster", source: "map-satellite", minzoom: 7, paint: {
     "raster-opacity": ["interpolate", ["linear"], ["zoom"], 7, 0, 9, 1] } },
   { choice: "relief", id: "map-shade", type: "hillshade", source: "map-relief", paint: { "hillshade-exaggeration": 0.35 } },
+  { choice: "lidar", id: "map-lidar", type: "hillshade", source: "map-lidar", minzoom: 11, paint: { "hillshade-exaggeration": 0.5 } },
   // Square pixels, so the real size of the data stays visible.
   { choice: "water", id: "map-water", type: "raster", source: "map-water", paint: { "raster-resampling": "nearest" } },
   { choice: "streets", id: "map-roads", type: "line", source: "map-streets", "source-layer": "transportation", minzoom: 13,

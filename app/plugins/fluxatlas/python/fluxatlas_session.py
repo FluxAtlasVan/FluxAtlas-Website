@@ -13,7 +13,8 @@ import numpy as np
 from fluxatlas_core import (AlignmentError, Project, ProjectError, Surface, align_and_check, change_map, compare_3d,
                             cross_section, edge_retreat, example, open_project, prepare, save_project, slice_3d,
                             surface_from_scan, volume_change)
-from fluxatlas_web import FileError, degrees, read_baseline, read_scan, scan_frame, terrain_crs, terrain_surface, thinning
+from fluxatlas_web import (FileError, any_crs, degrees, picture_for_map, read_baseline, read_scan, scan_frame, terrain_crs,
+                           terrain_surface, thinning)
 from pyproj import CRS, Transformer
 from scipy.ndimage import distance_transform_edt
 
@@ -89,6 +90,21 @@ class Session:
         origin = thing.frame.origin_east, thing.frame.origin_north
         convert = degrees(CRS.from_wkt(thing.frame.crs))
         return [float(v) for v in convert.transform_bounds(*(low + origin), *(high + origin))]
+
+    # The client's own picture, only for looking at ---------------------------------------
+
+    def image_window(self, epsg, bounds) -> list:
+        """A part of the map, in a picture's own coordinates (west, south, east, north)."""
+        return [float(v) for v in Transformer.from_crs(4326, any_crs(epsg), always_xy=True).transform_bounds(*bounds)]
+
+    def show_image(self, pixels, rows, columns, west, north, across, down, epsg) -> dict:
+        pixels = np.asarray(pixels, np.uint8).reshape(rows, columns, 4)
+        self.pictures["image"], (west, south, east, north) = picture_for_map(pixels, west, north, across, down, any_crs(epsg))
+        height, width = self.pictures["image"].shape[:2]
+        corners = [(west, north), (east, north), (east, south), (west, south)]
+        cell = 111_195 * (north - south) / height  # metres of latitude per pixel
+        return dict(bounds=[west, south, east, north], cell_m=float(cell),
+                    picture=dict(name="image", width=width, height=height, corners=corners))
 
     # Baseline -----------------------------------------------------------------------------
 

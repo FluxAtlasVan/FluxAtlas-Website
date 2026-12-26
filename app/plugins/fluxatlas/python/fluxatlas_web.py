@@ -10,6 +10,7 @@ from fluxatlas_core import Frame, Sampler, Scan, Surface
 from pyproj import CRS, Proj, Transformer
 from pyproj.crs import ProjectedCRS
 from pyproj.crs.coordinate_operation import UTMConversion
+from scipy.ndimage import map_coordinates
 
 MAX_POINTS = 8_000_000
 CHUNK_POINTS = 1_000_000
@@ -52,6 +53,40 @@ def terrain_crs(epsg) -> CRS:
     if not _in_metres(crs):
         raise FileError("The terrain must use a projected coordinate system in metres.")
     return crs
+
+
+def any_crs(epsg) -> CRS:
+    """The horizontal system of a picture, which may also be in degrees."""
+    try:
+        return _horizontal(CRS.from_epsg(int(epsg)))
+    except Exception as error:
+        raise FileError("The picture does not name a standard coordinate system (EPSG code).") from error
+
+
+def picture_for_map(pixels, west, north, across, down, crs: CRS):
+    """Redraws a picture so that it fits the map, which stretches the ground towards the poles.
+
+    pixels is rows x columns x 4, and west, north, across and down place it in crs. Returns the new
+    pixels, and their west, south, east and north edges as longitude and latitude.
+    """
+    rows, columns = pixels.shape[:2]
+    to_map = Transformer.from_crs(crs, 3857, always_xy=True)
+    left, bottom, right, top = to_map.transform_bounds(west, north - rows * down, west + columns * across, north, densify_pts=41)
+    cell = max((right - left) / columns, (top - bottom) / rows)
+    wide, high = max(1, round((right - left) / cell)), max(1, round((top - bottom) / cell))
+    # Exact positions on a coarse net, and straight lines between: far faster, and right to a fraction of a pixel.
+    net_x, net_y = np.linspace(left, right, 65), np.linspace(top, bottom, 65)
+    e, n = Transformer.from_crs(3857, crs, always_xy=True).transform(*np.meshgrid(net_x, net_y))
+    x, y = left + (np.arange(wide) + 0.5) * (right - left) / wide, top - (np.arange(high) + 0.5) * (top - bottom) / high
+    where = np.meshgrid((top - y) / (top - bottom) * 64, (x - left) / (right - left) * 64, indexing="ij")
+    column = np.floor((map_coordinates(e, where, order=1) - west) / across).astype(np.int64)
+    row = np.floor((north - map_coordinates(n, where, order=1)) / down).astype(np.int64)
+    inside = (row >= 0) & (row < rows) & (column >= 0) & (column < columns)
+    result = np.zeros((high, wide, 4), np.uint8)
+    result[inside] = pixels[row[inside], column[inside]]
+    west, south = degrees(CRS.from_epsg(3857)).transform(left, bottom)
+    east, north = degrees(CRS.from_epsg(3857)).transform(right, top)
+    return result, (west, south, east, north)
 
 
 def terrain_surface(heights, west, north, cell, crs: CRS, height_reference, bounds) -> Surface:

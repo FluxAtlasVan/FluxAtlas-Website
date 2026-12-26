@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' data: blob: https://datacube.services.geo.ca https://canelevation-dem.s3.ca-central-1.amazonaws.com https://tnmaccess.nationalmap.gov https://prd-tnm.s3.amazonaws.com https://srsp-open-data.s3.eu-west-2.amazonaws.com https://service.pdok.nl https://geo.api.vlaanderen.be https://data.geopf.fr https://dgm.stac.lgln.niedersachsen.de https://dom.stac.lgln.niedersachsen.de https://dgm1.s3.eu-de.cloud-object-storage.appdomain.cloud https://dom1.s3.eu-de.cloud-object-storage.appdomain.cloud https://www.geodaten-mv.de https://wcs.geonorge.no https://teenus.maaamet.ee https://data.geo.admin.ch https://nz-elevation.s3-ap-southeast-2.amazonaws.com https://tiles.maps.eox.at/wmts/ https://data.source.coop/portolan-mirrors/gem-15-catalog/ https://wms.gebco.net/mapserv https://tiles.mapterhorn.com/ https://storage.googleapis.com/global-surface-water/ https://tiles.openfreemap.org/planet https://tiles.openfreemap.org/planet/ https://data.geopf.fr/wmts https://www.ign.es/wmts/pnoa-ma https://www.ign.es/wms/pnoa-historico https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/ https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/2025_ortho25/EPSG:3857/ https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/2024_ortho25/EPSG:3857/ https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/2023_ortho25/EPSG:3857/ https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/2022_ortho25/EPSG:3857/ https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/2020_ortho25/EPSG:3857/ https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/2019_ortho25/EPSG:3857/ https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/2018_ortho25/EPSG:3857/ https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/2017_ortho25/EPSG:3857/ https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/2016_ortho25/EPSG:3857/ https://geo.api.vlaanderen.be/OMWRGBMRVL/wmts https://opendata.lgln.niedersachsen.de/doorman/noauth/dop_wms https://www.geodaten-mv.de/dienste/adv_dop https://tiles.maaamet.ee/tm/tms/1.0.0/foto@GMC/ https://ortos.dgterritorio.gov.pt/wms/ortosat2023 https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/ https://mapsneu.wien.gv.at/basemap/bmaporthofoto30cm/normal/google3857/ https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/ https://cyberjapandata.gsi.go.jp/xyz/gazo1/ https://cyberjapandata.gsi.go.jp/xyz/ort_old10/ https://geonb.snb.ca/arcgis/rest/services/GeoNB_Basemap_Imagery/MapServer/export https://mapas.ide.uy/geoserver-raster/ows https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' blob: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; worker-src 'self' blob:; form-action 'self'; object-src 'none'; base-uri 'self'">
+    <meta name="robots" content="noindex, nofollow">
+    <script data-fluxatlas>{
+      let ours = window.parent === window;
+      try { ours ||= window.parent.location.origin === location.origin; } catch { /* another site */ }
+      if (!ours) { window.stop(); document.documentElement.textContent = "Open FluxAtlas in its own tab."; }
+    }</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Open data by country · FluxAtlas</title>
+  <link rel="icon" href="/app/favicon.png">
+  <link rel="stylesheet" href="/app/welcome/welcome.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="./">FluxAtlas</a>
+    <a class="button small" href="./#yours">Compare your scans</a>
+  </header>
+  <main class="reading wide">
+    <h1>What can you compare your shore with?</h1>
+    <p>Many countries share detailed maps of their ground for free. Some of it opens straight in FluxAtlas. For the rest,
+      download it from the link and open the file as your survey.</p>
+    <p><label for="find">Find a country</label>
+      <input id="find" type="search" autocomplete="off" placeholder="For example, Portugal"></p>
+    <p class="works-note" id="count" role="status"></p>
+    <div class="scrolls" tabindex="0" role="region" aria-label="Open data by country">
+    <table class="countries">
+      <thead><tr><th scope="col">Country or territory</th><th scope="col">Ground height finer than 30 m</th>
+        <th scope="col">Inside FluxAtlas</th><th scope="col">Pictures on OpenAerialMap</th></tr></thead>
+      <tbody id="countries"></tbody>
+    </table>
+    </div>
+
+    <h2>Covering many countries</h2>
+    <ul class="facts">
+      <li><a href="https://mapterhorn.com/attribution">Mapterhorn</a> joins the open ground maps of about 40 countries. In FluxAtlas:
+        <em>Shaded lidar ground</em>.</li>
+      <li><a href="https://portal.opentopography.org/datasets">OpenTopography</a> has more than 500 detailed surveys, most of
+        them small research sites.</li>
+      <li><a href="https://coast.noaa.gov/digitalcoast/">NOAA Digital Coast</a> has repeated lidar of coasts in the United States and its
+        territories.</li>
+      <li><a href="https://www.pgc.umn.edu/data/arcticdem/">ArcticDEM</a> has 2 m surfaces with dates, north of 60°. Check its terms
+        before commercial use.</li>
+      <li><a href="https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM">Copernicus
+        GLO-30</a> covers nearly all land at 30 m. <a href="https://data.4tu.nl/datasets/1da2e70f-6c4d-4b03-86bd-b53e789cc629">DeltaDTM</a>
+        corrects it for low coasts. Both are too coarse to compare a phone scan with.</li>
+      <li><a href="https://www.gebco.net">GEBCO</a> maps the sea floor in cells of about 450 m. In FluxAtlas:
+        <em>Relief and sea floor</em>.</li>
+      <li><a href="https://browser.dataspace.copernicus.eu">Copernicus Browser</a> has a 10 m satellite picture every few days.
+        <a href="https://map.openaerialmap.org">OpenAerialMap</a> has drone pictures that people share.</li>
+    </ul>
+
+    <h2>Shorelines over the years</h2>
+    <ul class="facts">
+      <li>Yearly shorelines from satellites:
+        <a href="https://knowledge.dea.ga.gov.au/data/product/dea-coastlines/">Australia</a>,
+        <a href="https://www.digitalearthpacific.org">the Pacific islands</a> and
+        <a href="https://docs.digitalearthafrica.org/en/latest/data_specs/Coastlines_specs.html">Africa</a>.</li>
+      <li>How fast the shore moved from 2000 to 2020, from the World Bank:
+        <a href="https://datacatalog.worldbank.org/search/dataset/0061328/tunisia-shoreline-eo4sd-marine">Tunisia</a>,
+        <a href="https://datacatalog.worldbank.org/search/dataset/0061327/madagascar-shoreline-eo4sd-marine">Madagascar</a> and
+        <a href="https://datacatalog.worldbank.org/search/dataset/0061332/west-africa-database-on-shoreline-coastal-land-cover-oil-spills-and-land-based-pollution-eo4sd-marine">twelve
+        West African countries</a>.</li>
+      <li><a href="https://github.com/kvos/CoastSat">CoastSat</a> maps sandy beaches anywhere, on your own computer. Its makers also share
+        <a href="https://zenodo.org/records/18368941">results for beaches around the Pacific</a>.</li>
+      <li><a href="https://www.coastsnap.com">CoastSnap</a> turns phone photos from a fixed spot into shorelines.</li>
+    </ul>
+
+    <h2>How we looked</h2>
+    <p>On December 25, 2026 we looked up every country and territory in this table in four lists: Mapterhorn, OpenTopography,
+      OpenAerialMap, and the imagery list of OpenStreetMap's editors. We also searched the catalogues of the World Bank
+      and the Humanitarian Data Exchange, and the web, region by region.
+      <strong>None found does not mean none exists.</strong> Many agencies hold surveys that they share only on request.</p>
+    <p>Know of something we missed? <a href="mailto:hello@fluxatlas.ca?subject=Open%20data">Tell us</a>, and we will add it.</p>
+  </main>
+  <footer>
+    <p>© 2026 FluxAtlas Technologies Inc. All rights reserved. <a href="mailto:hello@fluxatlas.ca">hello@fluxatlas.ca</a></p>
+  </footer>
+  <script type="module" src="/app/welcome/data.js"></script>
+</body>
+</html>

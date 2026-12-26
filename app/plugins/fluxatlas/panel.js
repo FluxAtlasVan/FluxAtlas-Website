@@ -3,6 +3,7 @@ import { EARLIEST, dateFromName, isPossible, today } from "./dates.js";
 import { Drawer, SiteMap } from "./map.js";
 import { download, openReport } from "./report.js";
 import { drawSection, drawSlice } from "./section.js";
+import { PHOTO_LAYERS, PHOTO_SOURCES, photosAt } from "./photos.js";
 import { MAP_LAYERS, MAP_SOURCES, depthTile, reliefTile, structuresIn } from "./surroundings.js";
 import { openView } from "./view3d.js";
 import { waterTile } from "./water.js";
@@ -20,14 +21,37 @@ const PANEL = `
       <h3>Background maps</h3>
       <label class="fluxatlas-inline"><input type="checkbox" data-map="relief"> Relief and sea floor</label>
       <label class="fluxatlas-inline"><input type="checkbox" data-map="satellite"> Satellite, once you zoom in</label>
+      <label class="fluxatlas-inline"><input type="checkbox" data-map="photos"> Aerial photos, close up</label>
+      <select data-part="photo" aria-label="Aerial photo" hidden></select>
+      <p class="fluxatlas-small" data-part="photo-note" hidden></p>
+      <label class="fluxatlas-inline"><input type="checkbox" data-map="lidar"> Shaded lidar ground, close up</label>
       <label class="fluxatlas-inline"><input type="checkbox" data-map="water"> Water change, 1984 to 2021</label>
       <p class="fluxatlas-small" data-part="water-key" hidden><span class="fluxatlas-spread">Water spread</span>
         <span class="fluxatlas-withdrew">Water withdrew</span></p>
       <label class="fluxatlas-inline"><input type="checkbox" data-map="streets"> Roads and buildings, close up</label>
       <p class="fluxatlas-small" data-part="map-note"></p>
-      <p class="fluxatlas-small">For finding your way, not for comparing: their pixels are 10 m or more. The map
+      <p class="fluxatlas-small">For finding your way, not for measuring: they are metres out of place in parts, old
+        photos most of all. The map
         providers can see which area you look at, including around a scan, but never the scan. To keep a place
         private, untick them all before you open it.</p>
+      <label>Or your own picture: a drone or satellite GeoTIFF (.tif)
+        <input name="image" type="file" accept=".tif,.tiff"></label>
+      <div data-part="image-tools" hidden>
+        <button type="button" data-action="sharpen">Sharpen this view</button>
+        <button type="button" data-action="swap">Swap red and blue</button>
+        <button type="button" data-action="remove-image">Remove</button>
+      </div>
+      <p data-part="image-info"></p>
+      <details class="fluxatlas-small"><summary>Where to get a newer or sharper picture</summary>
+        <p>To buy: <a href="https://explore.skywatch.com" target="_blank" rel="noopener">SkyWatch</a>,
+          <a href="https://app.skyfi.com" target="_blank" rel="noopener">SkyFi</a> and
+          <a href="https://up42.com" target="_blank" rel="noopener">UP42</a> sell pictures from many satellites. Ask for an
+          <strong>orthorectified GeoTIFF in natural colour</strong>, then open it above. We earn nothing from these links.</p>
+        <p>Free: <a href="https://browser.dataspace.copernicus.eu" target="_blank" rel="noopener">Copernicus Browser</a> has a 10 m
+          picture every few days. <a href="https://map.openaerialmap.org" target="_blank" rel="noopener">OpenAerialMap</a> has drone
+          pictures that people share, and takes yours.</p>
+        <p>Your picture is opened on this computer and never sent. It is for looking at: nothing is measured from it.</p>
+      </details>
     </section>
 
     <section>
@@ -45,13 +69,14 @@ const PANEL = `
         <input name="first" type="file" accept=".las"></label>
       <label data-part="first-day" hidden>Day the first scan was made
         <input name="first-date" type="date"></label>
-      <p>Or public terrain from Canada or the United States:</p>
+      <p>Or public lidar, where a country shares it:</p>
       <button type="button" data-action="search">Find public terrain</button>
-      <p class="fluxatlas-small">This contacts Natural Resources Canada and USGS. They will see roughly
-        where the scan is. The scan itself is never sent.</p>
+      <p class="fluxatlas-small" data-part="who">Only the mapping agencies that cover the place are asked. They will see
+        roughly where the scan is. The scan itself is never sent.</p>
       <div data-part="sources" hidden>
         <select aria-label="Public terrain found"></select>
         <button type="button" data-action="stream">Use this terrain</button>
+        <p class="fluxatlas-small" data-part="credit"></p>
       </div>
       <p data-part="baseline-info"></p>
     </section>
@@ -227,7 +252,7 @@ export function render(container, app) {
   const input = (name) => container.querySelector(`input[name="${name}"]`);
   const button = (name) => container.querySelector(`[data-action="${name}"]`);
   const bar = container.querySelector("progress");
-  const sourceList = container.querySelector("select");
+  const sourceList = container.querySelector('[data-part="sources"] select');
 
   const site = new SiteMap(app);
   window.fluxatlasMap = app.getMap(); // for the tests
@@ -268,15 +293,39 @@ export function render(container, app) {
   const protocols = Object.entries({ gem15: reliefTile, gebco: depthTile, water: waterTile })
     .map(([name, tile]) => app.registerMapProtocol(name, tile)); // calling each one forgets it
   const maps = new Set(savedMaps());
+  // The photo that is chosen goes above the relief and beneath the lidar shading.
+  const above = MAP_LAYERS.findIndex(({ choice }) => choice === "lidar");
+  const mapLayers = [...MAP_LAYERS.slice(0, above), ...PHOTO_LAYERS, ...MAP_LAYERS.slice(above)];
+  const mapSources = { ...MAP_SOURCES, ...PHOTO_SOURCES };
+  const photoList = part("photo");
   // GeoLibre drops layers it does not know when it changes its own background, so this runs again after changes.
-  function drawMaps() { site.background(MAP_SOURCES, MAP_LAYERS, maps); }
+  function drawMaps() {
+    site.background(mapSources, mapLayers, maps.has("photos") && photoList.value ? new Set([...maps, photoList.value]) : maps);
+  }
+  // Offers the photos of the place in the middle of the map, and keeps the one chosen while it is among them.
+  function listPhotos() {
+    const on = maps.has("photos");
+    const centre = app.getMap()?.getCenter();
+    const photos = on && centre ? photosAt([centre.lng, centre.lat]) : [];
+    if (photos.map(({ id }) => id).join() !== [...photoList.options].map(({ value }) => value).join()) {
+      const before = photoList.value;
+      photoList.replaceChildren(...photos.map(({ id, label }) => new Option(label, id)));
+      if (photos.some(({ id }) => id === before)) photoList.value = before;
+    }
+    photoList.hidden = !photos.length;
+    part("photo-note").hidden = !on;
+    part("photo-note").textContent = photos.length ? "Zoom in to about a town. Blank areas were not flown."
+      : "We know of no open aerial photos for the middle of the map.";
+    drawMaps();
+  }
+  photoList.addEventListener("change", drawMaps);
   function setMap(name, on) {
     if (on) maps.add(name);
     else maps.delete(name);
     container.querySelector(`[data-map="${name}"]`).checked = on;
     part("water-key").hidden = !maps.has("water");
     part("map-note").textContent = "";
-    drawMaps();
+    listPhotos();
   }
   for (const box of container.querySelectorAll("[data-map]")) {
     box.checked = maps.has(box.dataset.map);
@@ -288,7 +337,8 @@ export function render(container, app) {
   }
   part("water-key").hidden = !maps.has("water");
   watched?.on("styledata", drawMaps);
-  drawMaps();
+  watched?.on("moveend", listPhotos);
+  listPhotos();
 
   // What is still missing before the scan can be aligned, or "".
   function needed() {
@@ -498,6 +548,40 @@ export function render(container, app) {
     });
   });
 
+  // The client's own picture. swapped is remembered while the same file is open.
+  function showImage(bounds) {
+    const { file, swapped } = state.image;
+    step("image", "Reading the picture", { file, bounds, swap: swapped }, (result) => {
+      const first = !state.image.bounds;
+      if (first) state.image.bounds = result.bounds;
+      state.image.shown = bounds;
+      site.show("image", file.name, result.picture);
+      if (first) site.zoomTo(result.bounds);
+      part("image-tools").hidden = false;
+      part("image-info").textContent = `${file.name}, shown with pixels of ${Number(result.cell_m.toPrecision(2))} m.` +
+        (result.shrunk ? " The file is sharper than this. Zoom in, then press Sharpen this view." : "");
+    });
+  }
+  function forgetImage() {
+    state.image = null;
+    site.hide("image");
+    input("image").value = "";
+    part("image-tools").hidden = true;
+    part("image-info").textContent = "";
+  }
+  input("image").addEventListener("change", ({ target }) => {
+    const [file] = target.files;
+    if (!file) return;
+    site.hide("image");
+    part("image-tools").hidden = true;
+    part("image-info").textContent = "";
+    state.image = { file, swapped: false, bounds: null, shown: null };
+    showImage(null);
+  });
+  button("sharpen").addEventListener("click", () => showImage(app.getMap().getBounds().toArray().flat()));
+  button("swap").addEventListener("click", () => { state.image.swapped = !state.image.swapped; showImage(state.image.shown); });
+  button("remove-image").addEventListener("click", forgetImage);
+
   input("survey").addEventListener("change", ({ target }) => {
     const files = [...target.files];
     if (!files.length) return;
@@ -523,22 +607,30 @@ export function render(container, app) {
 
   button("search").addEventListener("click", () => {
     part("sources").hidden = true;
-    step("search", "Looking for public terrain", { bounds: state.scan.bounds }, ({ sources, failed }) => {
+    step("search", "Looking for public terrain", { bounds: state.scan.bounds }, ({ sources, failed, asked }) => {
       state.sources = sources;
       sourceList.replaceChildren(...sources.map(({ label }, i) => new Option(label, i)));
       part("sources").hidden = !sources.length;
+      showCredit();
       const unreachable = failed.length ? ` Could not reach ${failed.join(" or ")}.` : "";
       part("status").textContent = (sources.length
         ? `Found ${sources.length}. Some may turn out to be empty at the scan.`
-        : "No public terrain was found here.") + unreachable;
+        : asked.length ? `${asked.join(" and ")} had no lidar here.`
+          : "We do not know of public lidar here that a browser can read.") + unreachable;
     });
   });
+
+  function showCredit() {
+    const source = state.sources[Number(sourceList.value)];
+    part("credit").textContent = source ? `Heights above ${source.height_reference}. ${source.credit}.` : "";
+  }
+  sourceList.addEventListener("change", showCredit);
 
   button("stream").addEventListener("click", () => {
     const source = state.sources[Number(sourceList.value)];
     for (const name of ["survey", "first"]) input(name).value = "";
     useBaseline("terrain", `Downloading from ${source.provider}`,
-      { source: source.url, height_reference: source.height_reference }, source.label);
+      { source }, source.label);
   });
 
   button("structures").addEventListener("click", async () => {
@@ -765,6 +857,7 @@ export function render(container, app) {
     helper.stop();
     for (const each of [drawer, ...measurers]) each.remove();
     watched?.off("styledata", drawMaps);
+    watched?.off("moveend", listPhotos);
     site.background(MAP_SOURCES, MAP_LAYERS, new Set());
     for (const forget of protocols) forget();
     site.clear();

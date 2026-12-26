@@ -1,5 +1,5 @@
 // Shows pictures on GeoLibre's map and lets the client draw on it.
-const ORDER = ["baseline", "scan", "change"]; // bottom to top; drawings go above all of them
+const ORDER = ["image", "baseline", "scan", "change"]; // bottom to top; drawings go above all of them
 
 export class SiteMap {
   constructor(app) {
@@ -69,10 +69,10 @@ export class SiteMap {
     for (const id of Object.keys(sources)) if (!used.has(id) && map.getSource(id)) map.removeSource(id);
   }
 
-  // The pictures as they look now, bottom to top. The Layers panel can fade or hide them.
+  // The pictures of heights and change as they look now, bottom to top. The Layers panel can fade or hide them.
   looks() {
     const map = this.getMap();
-    return ORDER.filter((name) => map?.getLayer(`fluxatlas-${name}`)).map((name) => {
+    return ORDER.filter((name) => name !== "image" && map?.getLayer(`fluxatlas-${name}`)).map((name) => {
       const id = `fluxatlas-${name}`;
       const hidden = map.getLayoutProperty(id, "visibility") === "none";
       return { name, url: this.urls.get(name), opacity: hidden ? 0 : map.getPaintProperty(id, "raster-opacity") ?? 1 };

@@ -3,7 +3,9 @@
 // Out: { id, progress, stage } while working, then { id, result } or { id, error }.
 // A result of { refused } means the step cannot be done, with the reason to show.
 import { loadPyodide } from "./pyodide/pyodide.mjs";
-import { readTerrain, searchTerrain } from "./terrain.js";
+import { readImage } from "./image.js";
+import { searchTerrain } from "./providers.js";
+import { readTerrain } from "./terrain.js";
 
 const here = new URL(".", import.meta.url).href;
 let python;
@@ -90,14 +92,23 @@ const commands = {
     const path = mount("grid", { "grid.bin": grid, "grid.hdr": header });
     return withPicture(call("use_grid_files", `${path}/grid.bin`, `${path}/grid.hdr`));
   },
+  // The client's own picture. bounds is the part of the map to show sharply, or null for all of it.
+  async image({ file, bounds, swap }) {
+    const part = await readImage(file, (epsg) => bounds && call("image_window", epsg, bounds), swap);
+    if (part.refused) return part;
+    const result = await withPicture(call("show_image", part.pixels, part.rows, part.columns, part.west, part.north,
+      part.across, part.down, part.epsg));
+    return { ...result, shrunk: part.across > 1.5 * part.sharpest };
+  },
   search: ({ bounds }) => searchTerrain(bounds),
-  async terrain({ source, height_reference }) {
-    if (typeof source === "string") remember("baseline", [[source]]);
+  // source is a File, or one of the sources that search returned.
+  async terrain({ source }) {
+    if (source.url) remember("baseline", [[source.url]]);
     else remember("baseline", [[source.name, `${mount("survey", { "survey.tif": source })}/survey.tif`]]);
     const part = await readTerrain(source, (epsg) => call("terrain_window", epsg));
     if (part.refused) return part;
     return withPicture(call("use_terrain", part.heights, part.rows, part.columns, part.west, part.north,
-      part.cell, part.epsg, height_reference ?? part.vertical ?? "not stated in the terrain file"));
+      part.cell, part.epsg, source.height_reference ?? part.vertical ?? "not stated in the terrain file"));
   },
   align: ({ areas }, report) => withPicture(call("align", areas, report)),
   volume: ({ area }) => call("volume", area),

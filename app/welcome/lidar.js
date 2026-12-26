@@ -17,11 +17,12 @@ export function nationalGrid(longitude, latitude) {
   return [radius(rad(latitude)) * Math.sin(angle), radius(first) - radius(rad(latitude)) * Math.cos(angle)];
 }
 
-// The years with heights within about 500 m. USGS files are small tiles, so they are not opened.
+// The years with heights within about 500 m. Only Canadian files are opened: the others are small tiles.
+const canadian = (provider) => provider === "Natural Resources Canada";
 export async function yearsWithHeights(sources, longitude, latitude) {
   const point = nationalGrid(longitude, latitude);
-  const surveys = sources.filter(({ provider, url, year }) => year && (provider === "USGS" || url.endsWith("-dtm.tif")));
+  const surveys = sources.filter(({ provider, url, year }) => year && (!canadian(provider) || url.endsWith("-dtm.tif")));
   const years = await Promise.all(surveys.map(async ({ provider, url, year }) =>
-    (provider === "USGS" || await hasHeights(url, (epsg) => (epsg === 3979 ? point : null)) ? year : null)));
+    (!canadian(provider) || await hasHeights(url, (epsg) => (epsg === 3979 ? point : null)) ? year : null)));
   return [...new Set(years.filter(Boolean))].sort();
 }
