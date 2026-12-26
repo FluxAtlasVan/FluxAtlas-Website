@@ -5,8 +5,9 @@ export const EMAIL = "hello@fluxatlas.ca";
 const commas = (value, digits) => value.toLocaleString("en-CA", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 // A value and its 95% range, rounded no finer than the range deserves: 31776 ± 597 becomes 31,800, 31,200 to 32,400.
+// A range that starts with a 1 keeps one more digit, because 2.7 ± 1.0 rounded to 3 would lose too much.
 export function rounded(value, range) {
-  const step = 10 ** Math.floor(Math.log10(Math.max(range, 0.01)));
+  const step = 10 ** Math.floor(Math.log10(Math.max(range / 2, 0.01)));
   const digits = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
   const say = (v) => commas(Math.round(v / step) * step + 0, digits);
   return { value: say(value), low: say(value - range), high: say(value + range), range: say(range) };
@@ -21,11 +22,60 @@ function finding(value, range, unit, [up, down, nothing]) {
     : { clear, headline: nothing, detail: `Any change is too small to tell from the margin of error, which is ${size.range} ${unit}.` };
 }
 
-export const retreatWords = ({ mean_m, range_m }) => finding(mean_m, range_m, "m", [
-  (size) => `The edge moved back ${size} m`, (size) => `The edge moved forward ${size} m`, "No clear movement of the edge"]);
+export const retreatWords = ({ mean_m, range_m }, thing = "edge") => finding(mean_m, range_m, "m", [
+  (size) => `The ${thing} moved back ${size} m`, (size) => `The ${thing} moved forward ${size} m`, `No clear movement of the ${thing}`]);
 
 export const volumeWords = ({ net_m3, range_m3 }) => finding(net_m3, range_m3, "m³", [
   (size) => `${size} m³ of ground was gained`, (size) => `${size} m³ of ground was lost`, "No clear change in the amount of ground"]);
+
+// A length of bank measured every 10 m: { whole, length_m, distance_m, places, lines }. A place is missing where no bank was found.
+export function stretchWords({ whole, length_m, distance_m, places }) {
+  const clear = (place) => place && Math.abs(place.mean_m) > place.range_m;
+  const { headline, detail } = retreatWords(whole, "bank");
+  const measured = places.filter(Boolean);
+  const back = measured.filter((place) => clear(place) && place.mean_m > 0).length;
+  const forward = measured.filter((place) => clear(place) && place.mean_m < 0).length;
+  const most = places.reduce((best, place, i) => (clear(place) && place.mean_m > (places[best]?.mean_m ?? 0) ? i : best), -1);
+  const missing = places.length - measured.length;
+  return {
+    headline: `${headline}${clear(whole) ? " on average" : ""}, along ${Math.round(length_m)} m`, detail,
+    more: `It clearly moved back at ${back} of ${measured.length} places${forward ? `, and forward at ${forward}` : ""}.` +
+      (most >= 0 ? ` The most was ${places[most].mean_m.toFixed(1)} ± ${places[most].range_m.toFixed(1)} m, ${Math.round(distance_m[most])} m along the line.` : "") +
+      (missing ? ` No bank was found on both dates at ${missing} more.` : ""),
+  };
+}
+
+export const patchyWords = (alone) => `Be careful: ${alone} other places look moved on their own, with no neighbours that did. ` +
+  "Real retreat is mostly continuous, so this often means plants mistaken for ground, digging, or one poor survey.";
+
+// Stretches of bank that the search found: { banks, looked, gone, alone, patchy }.
+// headline and more are for the report.
+export function movedFinding({ banks, looked, gone, alone, patchy }) {
+  return {
+    headline: banks.length ? `${banks.length === 1 ? "One stretch of bank" : `${banks.length} stretches of bank`} clearly moved` : "No stretch of bank clearly moved",
+    detail: `${looked} steep places within about 500 m were measured.`,
+    more: [gone >= 3 && `At ${gone} more places the later survey has no bank within reach. It may have moved over 15 m, or been dug away.`,
+      patchy && patchyWords(alone)].filter(Boolean).join(" "),
+  };
+}
+
+export function movedWords(found) {
+  const { headline, more } = movedFinding(found);
+  const some = found.banks.length ? `${headline}. ${found.banks.length > 1 ? "The largest is first. " : ""}Choose one to see and measure it.`
+    : `${headline}, among ${found.looked} steep places.`;
+  return more ? `${some} ${more}` : some;
+}
+
+export const bankWords = ({ whole, most_m, length_m }) => {
+  const { value, range } = rounded(Math.abs(whole.mean_m), whole.range_m);
+  return `${whole.mean_m > 0 ? "Back" : "Forward"} ${value} ± ${range} m along about ${length_m} m, up to ${Math.abs(most_m).toFixed(1)} m`;
+};
+
+export const movedCsv = (banks) => csv([["bank", "latitude", "longitude", "moved_back_m", "bank_average_m", "low_95", "high_95"],
+  ...banks.flatMap(({ whole, lines, moved_m }, i) => lines.map(([start, end], k) => {
+    const [longitude, latitude] = [0, 1].map((axis) => Number(((start[axis] + end[axis]) / 2).toFixed(7)));
+    return [i + 1, latitude, longitude, moved_m[k], whole.mean_m, whole.mean_m - whole.range_m, whole.mean_m + whole.range_m];
+  }))]);
 
 // Spreadsheets run text that starts with these, so it is quoted. Numbers are left alone.
 function cell(value) {
@@ -58,6 +108,14 @@ export function numbersCsv({ day, baseline, baselineDay, checked, results: { vol
     ["stable_ground_used", checked.stable_m2, , , "m²"], ["height_reference", checked.height_reference]);
   return csv(rows);
 }
+
+export const stretchCsv = ({ distance_m, places, lines }) => csv([
+  ["distance_along_m", "latitude", "longitude", "moved_back_m", "low_95", "high_95", "note"],
+  ...places.map((place, i) => {
+    const [longitude, latitude] = [0, 1].map((axis) => Number(((lines[i][0][axis] + lines[i][1][axis]) / 2).toFixed(7)));
+    return [distance_m[i], latitude, longitude, ...(place ? [place.mean_m, place.mean_m - place.range_m, place.mean_m + place.range_m, ""]
+      : ["", "", "", "no bank found on both dates"])];
+  })]);
 
 export const sectionCsv = ({ distance_m, before_m, after_m }) => csv([["distance_m", "baseline_height_m", "scan_height_m"],
   ...distance_m.map((d, i) => [d, before_m[i], after_m[i]])]);

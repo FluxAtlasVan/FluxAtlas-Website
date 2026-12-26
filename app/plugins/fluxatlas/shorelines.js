@@ -132,10 +132,20 @@ export function movement(lines, across) {
   return { rows, unclear, change: last.metres - first.metres, years: last.when - first.when, ...fit };
 }
 
+// A line put back where it belongs, when its photo is out of place by { east, north } metres. See photo-match.js.
+export function putBack(line, { east, north }) {
+  return { ...line, movedEast: -east, movedNorth: -north, parts: line.parts.map((part) => part.map(([lng, lat]) => {
+    const [perLng, perLat] = metresPerDegree(lat);
+    return [lng - east / perLng, lat - north / perLat];
+  })) };
+}
+
 // The client's own lines, in the plain form that CoastSat, QGIS and others read.
 export function linesFile(lines) {
-  return JSON.stringify({ type: "FeatureCollection", features: lines.map(({ date, name, parts }) =>
-    ({ type: "Feature", properties: { date, source: name }, geometry: { type: "MultiLineString", coordinates: parts } })) });
+  return JSON.stringify({ type: "FeatureCollection", features: lines.map(({ date, name, parts, movedEast, movedNorth }) =>
+    ({ type: "Feature", properties: { date, source: name,
+      ...(movedEast !== undefined && { moved_east_m: Number(movedEast.toFixed(2)), moved_north_m: Number(movedNorth.toFixed(2)) }) },
+    geometry: { type: "MultiLineString", coordinates: parts } })) });
 }
 
 const say = (metres) => (Math.abs(metres) < 10 ? metres.toFixed(1) : metres.toFixed(0));

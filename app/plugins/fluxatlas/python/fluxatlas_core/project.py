@@ -15,11 +15,15 @@ import numpy as np
 from .align import Fit
 from .check import CheckedFit
 from .geometry import Frame, Pose, Surface
+from .surveys import CheckedSurveys
 
-FORMAT, VERSION = "fluxatlas-project", 1
+FORMAT = "fluxatlas-project"
+VERSION = 3  # 2 added cautions, 3 added comparisons of two public surveys. Files of versions 1 and 2 still open
+SCAN_VERSION = 2  # what a scan's project is written as, so that older copies of the app can open it
 MAX_CELLS = 25_000_000  # per surface, so that a small file cannot unpack into something huge
 MAX_JSON_BYTES = 5_000_000
 UNKNOWN = -(2**31)
+ABOUT_SURVEY = ("label", "year", "credit", "height_reference")
 DAMAGED = "This project file is damaged or incomplete. Ask for it again, or use another copy."
 
 
@@ -29,14 +33,27 @@ class ProjectError(ValueError):
 
 @dataclass(frozen=True)
 class Project:
-    scan: Surface  # from measure.prepare: before alignment
-    baseline: Surface  # from measure.prepare
+    scan: Surface  # from measure.prepare: before alignment. Or the later of two surveys, in whole millimetres
+    baseline: Surface  # from measure.prepare. Or the earlier survey
     checked: CheckedFit
-    scan_date: str  # YYYY-MM-DD
+    scan_date: str  # YYYY-MM-DD, or the year of a survey
     baseline_name: str
     baseline_date: str = ""  # empty when not known
     sources: list = field(default_factory=list)  # [{role, name, sha256, bytes}]; sha256 "" if streamed
     measurements: list = field(default_factory=list)  # [{kind, shape, result}], as shown to the client
+    surveys: dict = field(default_factory=dict)  # {"earlier", "later"}: ABOUT_SURVEY of each. Empty for a scan
+
+
+def _about_surveys(surveys, checked) -> dict:
+    """Only the four texts of each survey, and only for a comparison of surveys."""
+    if bool(surveys) != isinstance(checked, CheckedSurveys):
+        raise ValueError("Surveys need their descriptions, and nothing else has them.")
+    about = {which: {name: surveys[which][name] for name in ABOUT_SURVEY} for which in (("earlier", "later") if surveys else ())}
+    if not all(isinstance(text, str) for one in about.values() for text in one.values()):
+        raise ValueError("A survey is described in text.")
+    if about and not int(about["earlier"]["year"]) < int(about["later"]["year"]):
+        raise ValueError("The later survey must be from a later year.")
+    return about
 
 
 def _pack(surface: Surface) -> bytes:
@@ -67,10 +84,12 @@ def save_project(project: Project) -> bytes:
     contents = dict(surfaces=surfaces, checked=asdict(project.checked), scan_date=project.scan_date,
                     baseline_name=project.baseline_name, baseline_date=project.baseline_date,
                     sources=project.sources, measurements=project.measurements)
+    if project.surveys or isinstance(project.checked, CheckedSurveys):
+        contents["surveys"] = _about_surveys(project.surveys, project.checked)
     text = json.dumps(contents)
-    header = dict(format=FORMAT, version=VERSION, sha256=hashlib.sha256(text.encode()).hexdigest())
+    header = dict(format=FORMAT, version=VERSION if project.surveys else SCAN_VERSION, sha256=hashlib.sha256(text.encode()).hexdigest())
     file = io.BytesIO()
-    with zipfile.ZipFile(file, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+    with zipfile.ZipFile(file, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
         archive.writestr("format.json", json.dumps(header))
         archive.writestr("project.json", text)
         for name, data in parts.items():
@@ -116,14 +135,17 @@ def open_project(data: bytes) -> Project:
             contents = json.loads(text)
             checked = contents["checked"]
             fit = checked["fit"]
+            surveys = contents.get("surveys", {})
             project = Project(
                 scan=_surface(archive, "scan", contents["surfaces"]["scan"]),
                 baseline=_surface(archive, "baseline", contents["surfaces"]["baseline"]),
-                checked=CheckedFit(**{**checked, "fit": Fit(**{**fit, "pose": Pose(**fit["pose"])}),
+                checked=(CheckedSurveys if surveys else CheckedFit)(**{**checked, "fit": Fit(**{**fit, "pose": Pose(**fit["pose"])}),
                                       "reasons": tuple(checked["reasons"]),
+                                      "cautions": tuple(checked.get("cautions", ())),
                                       "redrawn_poses": tuple(Pose(**p) for p in checked["redrawn_poses"])}),
                 **{key: contents[key] for key in ("scan_date", "baseline_name", "baseline_date", "sources",
-                                                  "measurements")})
+                                                  "measurements")}, surveys=surveys)
+            _about_surveys(surveys, project.checked)
     except ProjectError:
         raise
     except (zipfile.BadZipFile, zlib.error, KeyError, TypeError, ValueError, EOFError, OSError,

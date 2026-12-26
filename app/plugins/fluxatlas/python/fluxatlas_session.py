@@ -5,22 +5,30 @@ Map positions are always (longitude, latitude).
 """
 import hashlib
 import io
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import laspy
 import numpy as np
-from fluxatlas_core import (AlignmentError, Project, ProjectError, Surface, align_and_check, change_map, compare_3d,
-                            cross_section, edge_retreat, example, open_project, prepare, save_project, slice_3d,
-                            surface_from_scan, volume_change)
-from fluxatlas_web import (FileError, any_crs, degrees, picture_for_map, read_baseline, read_scan, scan_frame, terrain_crs,
-                           terrain_surface, thinning)
+from fluxatlas_core import (AlignmentError, CheckedSurveys, Project, ProjectError, Retreat, Surface, align_and_check, along_bank,
+                            change_map, check_surveys, clearest_step, compare_3d, cross_section, drawn_twice, edge_history, edge_retreat, example,
+                            face_retreat, in_millimetres, moved_banks, open_project, prepare, same_baseline, save_project, slice_3d, surface_from_scan, volume_change)
+from fluxatlas_web import (METRES_PER_DEGREE, FileError, any_crs, degrees, joined, picture_for_map, read_baseline, read_scan,
+                           scan_frame, survey_crs, survey_surface, terrain_crs, terrain_surface, thinning)
 from pyproj import CRS, Transformer
 from scipy.ndimage import distance_transform_edt
 
 SEARCH_MARGIN_M = 20.0  # the alignment looks up to 12 m away, and turns the scan
 MAX_PICTURE = 1500  # pixels
+LEAST_CELL_M = 1.0  # two surveys are compared as if their cells were at least this large. Smaller ones take four times the memory
+DRAWN_TWICE_COLOUR = 0xF4, 0x72, 0x30
 LOSS, NO_CHANGE, GAIN = (0xD0, 0x2F, 0x30), (0xEF, 0xEF, 0xEF), (0x23, 0x70, 0xCD)
+
+
+def _same_level(one, other):
+    """Whether two surveys measure height from levels that may be compared. NOAA's name covers the Great Lakes too, where the
+    level differs from NAVD88 by the same amount all over a site. That is measured and removed."""
+    return one == other or (one.startswith("NAVD88") and other.startswith("NAVD88"))
 
 
 def shaded(heights, cell):
@@ -39,7 +47,10 @@ class Session:
         self.pair = None  # both scans in full, for the 3D comparison
         self.baseline = None
         self.baseline_is_scan = False
+        self.scan_warning = self.first_warning = None  # ground that a phone drew twice
         self.aligned = None  # (scan, baseline, checked fit) from measure.prepare, once the check has passed
+        self.new_surveys()
+        self.site = []  # projects of one site that were opened together, in order of time
         self.sources = None  # from an opened project, whose original files are not here
         self.pictures = {}
 
@@ -47,6 +58,7 @@ class Session:
 
     def load_scan(self, path) -> dict:
         self.scan_path = self.first_path = self.aligned = self.pair = None
+        self.site = []
         frame = scan_frame(path)
         with laspy.open(path) as reader:
             total = reader.header.point_count
@@ -60,13 +72,20 @@ class Session:
         light = 0.35 + 0.65 * shaded(surface.heights, cell)
         colour = self._mean_colour(scan, rgb, surface) if rgb is not None else 200.0
         shown = np.isfinite(surface.heights)
-        picture = np.dstack([np.broadcast_to(colour, (*shown.shape, 3)) * light[..., None], shown * 255])
+        colour = np.broadcast_to(colour, (*shown.shape, 3)) * light[..., None]
+        twice = drawn_twice(scan.points)
+        self.scan_warning = twice.words() if twice else None
+        if twice:
+            row = ((surface.north - twice.places[:, 1]) / cell).astype(np.int64)
+            column = ((twice.places[:, 0] - surface.west) / cell).astype(np.int64)
+            colour[row, column] = DRAWN_TWICE_COLOUR
+        picture = np.dstack([colour, shown * 255])
         self.scan_path = path
         self.bounds = self._degrees_around(scan, 0)
         self.wide_bounds = self._degrees_around(scan, SEARCH_MARGIN_M)
         return dict(points=total, thinning=thinning(total), width_m=float(size[0]), height_m=float(size[1]),
                     area_m2=float(shown.sum() * cell**2),
-                    bounds=self.bounds, picture=self._picture("scan", picture, surface))
+                    bounds=self.bounds, picture=self._picture("scan", picture, surface), twice=twice.words() if twice else None)
 
     @staticmethod
     def _mean_colour(scan, rgb, surface):
@@ -128,29 +147,111 @@ class Session:
         return self._set_baseline(terrain_surface(grid, west, north, cell, terrain_crs(epsg),
                                                   height_reference, self.wide_bounds))
 
+    def scan_area(self) -> list:
+        """The area that a public survey must cover: the scan, and the ground around it that the alignment looks at."""
+        self._need_scan()
+        return [float(v) for v in self.wide_bounds]
+
+    def use_survey(self) -> dict:
+        """A public survey that may be in degrees or in several files, just loaded as "later"."""
+        self._need_scan()
+        files = self.surveys["later"]
+        self.new_surveys()
+        self.datum = files[0]["crs"].geodetic_crs, files[0]["height_reference"]
+        # Redrawn in UTM at half the size of its cells, because resampling at the same size blurs the ground.
+        return self._set_baseline(self._one_survey(files, self.wide_bounds, self._check_files(files) / 2))
+
     def use_grid_files(self, grid_path, header_path) -> dict:
         self._need_scan()
         return self._set_baseline(read_baseline(grid_path, header_path))
 
     def use_first_scan(self, path) -> dict:
         self._need_scan()
-        result = self._set_baseline(surface_from_scan(read_scan(path, scan_frame(path))), is_scan=True)
+        scan = read_scan(path, scan_frame(path))
+        result = self._set_baseline(surface_from_scan(scan), is_scan=True)
         self.first_path = path
-        return result
+        twice = drawn_twice(scan.points)
+        self.first_warning = twice.words("the first scan") if twice else None
+        return result | dict(twice=self.first_warning)
 
     def _set_baseline(self, surface, is_scan=False) -> dict:
-        self.baseline, self.baseline_is_scan = surface, is_scan
+        self.baseline, self.baseline_is_scan, self.first_warning = surface, is_scan, None
         self.first_path = self.aligned = self.pair = None
         return dict(cell_m=surface.cell_size, height_reference=surface.height_reference,
                     relative_only=is_scan, picture=self._baseline_picture(surface))
 
-    def _baseline_picture(self, surface) -> dict:
+    def _baseline_picture(self, surface, name="baseline") -> dict:
         step = max(1, int(np.ceil(max(surface.heights.shape) / MAX_PICTURE)))
         seen = surface.heights[::step, ::step]
         known = np.isfinite(seen)
         grey = 60 + 190 * shaded(seen, surface.cell_size * step)
         picture = np.dstack([grey, grey, grey, known * 255])
-        return self._picture("baseline", picture, surface)
+        return self._picture(name, picture, surface)
+
+    # Two public surveys, and no scan ----------------------------------------------------------
+
+    def place(self, epsg, longitude, latitude) -> list:
+        """A place in a terrain file's own coordinates."""
+        return [float(v) for v in Transformer.from_crs(4326, survey_crs(epsg), always_xy=True).transform(longitude, latitude)]
+
+    def survey_window(self, epsg, bounds) -> list:
+        """The area to read from a survey, in its own coordinates (west, south, east, north)."""
+        crs = survey_crs(epsg)
+        west, south, east, north = Transformer.from_crs(4326, crs, always_xy=True).transform_bounds(*bounds)
+        more = 5 / METRES_PER_DEGREE if crs.is_geographic else 5
+        return [float(west - more), float(south - more), float(east + more), float(north + more)]
+
+    def new_surveys(self) -> dict:
+        """Forgets the files of the last two surveys. They are kept as they came, until all are here."""
+        self.surveys = {"earlier": [], "later": []}
+        return {}
+
+    def load_survey(self, which, heights, rows, columns, west, north, cell, epsg, height_reference) -> dict:
+        """One file of a survey. which is "earlier" or "later"."""
+        grid = np.array(heights, np.float32).reshape(rows, columns)
+        self.surveys[which].append(dict(heights=grid, west=west, north=north, cell=cell, crs=survey_crs(epsg),
+                                        height_reference=height_reference))
+        return {}
+
+    def _one_survey(self, files, bounds, cell):
+        tiles, problem = [], None
+        for one in files:
+            try:
+                tiles.append(survey_surface(**one, bounds=bounds, to_cell=cell))
+            except FileError as nothing_here:  # a file may be empty where it reaches into the area
+                problem = nothing_here
+        if not tiles:
+            raise problem
+        return joined(tiles)
+
+    def _check_files(self, files) -> float:
+        """Files must share a coordinate system. Returns the size of their coarsest cells, in metres."""
+        if any(one["crs"].geodetic_crs != self.datum[0] for one in files):
+            raise FileError("These surveys use different versions of the coordinate system, so they may not line up.")
+        for one in files:
+            if _same_level(one["height_reference"], self.datum[1]):
+                one["height_reference"] = self.datum[1]
+        return max(one["cell"] * (METRES_PER_DEGREE if one["crs"].is_geographic else 1) for one in files)
+
+    def compare_surveys(self, bounds) -> dict:
+        """Lines up the two surveys and, if they agree well enough, shows the change between them."""
+        self.scan_path = self.first_path = self.baseline = self.aligned = self.pair = None
+        self.site = []
+        surveys = self.surveys
+        self.new_surveys()
+        files = surveys["earlier"] + surveys["later"]
+        self.datum = files[0]["crs"].geodetic_crs, files[0]["height_reference"]
+        coarser = max(self._check_files(files), LEAST_CELL_M)
+        # In whole millimetres, as a project file keeps them, so that a saved comparison gives the same numbers.
+        before, after = (in_millimetres(self._one_survey(surveys[which], bounds, coarser / 2)) for which in ("earlier", "later"))
+        checked = check_surveys(before, after, coarser)
+        self.sources = []
+        result = self._describe(checked) | dict(bounds=self._degrees_around(before), baseline_picture=self._baseline_picture(before),
+                                               cell_m=round(float(coarser), 2))
+        if checked.passed:
+            self.aligned = after, before, checked
+            result |= self._change_picture()
+        return result
 
     # Alignment ----------------------------------------------------------------------------
 
@@ -164,6 +265,8 @@ class Session:
         stable = None if areas is None else [self._local(area) for area in areas]
         self.sources = None
         checked = align_and_check(scan, self.baseline, stable, self.baseline_is_scan, on_progress)
+        # The report and a saved project carry these too.
+        checked = replace(checked, cautions=(*checked.cautions, *filter(None, (self.scan_warning, self.first_warning))))
         result = self._describe(checked)
         if checked.passed:
             self.aligned = *prepare(scan, self.baseline, checked), checked
@@ -174,11 +277,11 @@ class Session:
     def _describe(checked) -> dict:
         fit = checked.fit
         return dict(
-            passed=checked.passed, reasons=list(checked.reasons), relative_only=checked.relative_only,
+            passed=checked.passed, reasons=list(checked.reasons), cautions=list(checked.cautions), relative_only=checked.relative_only,
             d_east=fit.pose.d_east, d_north=fit.pose.d_north, d_up=fit.pose.d_up, yaw_deg=fit.pose.yaw_deg,
             rms_m=fit.rms_m, held_out_rms_m=checked.held_out_rms_m,
             position_uncertainty_m=checked.position_uncertainty_m, stable_m2=checked.stable_m2,
-            overlap=checked.overlap, height_reference=fit.height_reference, note=fit.note,
+            surveys=isinstance(checked, CheckedSurveys), overlap=checked.overlap, height_reference=fit.height_reference, note=fit.note,
         )
 
     # Measuring ----------------------------------------------------------------------------
@@ -197,8 +300,18 @@ class Session:
         colour = np.array(NO_CHANGE) + np.abs(part) * (np.where(part < 0, LOSS, GAIN) - np.array(NO_CHANGE))
         area = Surface(heights, change.west + left * cell, change.north - top * cell, cell, change.frame,
                        change.height_reference)
-        return dict(change_scale_m=float(scale),
-                    picture=self._picture("change", np.dstack([colour, known * 255]), area))
+        result = dict(change_scale_m=float(scale), picture=self._picture("change", np.dstack([colour, known * 255]), area))
+        later, baseline, checked = self.aligned
+        if isinstance(checked, CheckedSurveys):
+            # Drawn where it was lined up to, so that ground that did not move stays still when the two are faded.
+            pose = checked.fit.pose
+            lined_up = replace(later, west=later.west + pose.d_east, north=later.north + pose.d_north)
+            result["later_picture"] = self._baseline_picture(lined_up, "later")
+        else:
+            # The aligned scan, on the baseline's grid and as smooth as the baseline, so the two dates look alike.
+            before = baseline.heights[top:rows[-1] + 1, left:columns[-1] + 1]
+            result["later_picture"] = self._baseline_picture(replace(area, heights=before + heights), "later")
+        return result
 
     @staticmethod
     def _scale(change) -> float:
@@ -219,6 +332,51 @@ class Session:
         except AlignmentError as error:
             result = dict(no_edge=str(error))  # the heights are still worth showing
         return dict(section=self._section(start, end), **result)
+
+    def measure_another(self, line, bounds) -> dict:
+        """Movement on a drawn line from the earlier survey to one more, whose files were just loaded as "later"."""
+        self._need_alignment()
+        _, first, checked = self.aligned
+        if not isinstance(checked, CheckedSurveys):
+            raise FileError("A history needs public surveys.")
+        files = self.surveys["later"]
+        self.new_surveys()
+        coarser = max(self._check_files(files), checked.source_cell_m, LEAST_CELL_M)
+        another = self._one_survey(files, bounds, first.cell_size)
+        checked = check_surveys(first, another, coarser)
+        if not checked.passed:
+            raise AlignmentError(" ".join(checked.reasons))
+        return asdict(face_retreat(another, first, checked, *self._local(line)))
+
+    @staticmethod
+    def clearest_step(history) -> dict:
+        """history: what measure_another returned for each survey, in order of time."""
+        step = clearest_step([Retreat(**one) for one in history])
+        return dict(step=step and dict(zip(("index", "mean_m", "range_m"), step)))
+
+    def find_moved(self) -> dict:
+        """Every stretch of bank that clearly moved between two public surveys, with the lines across it."""
+        self._need_alignment()
+        if not isinstance(self.aligned[2], CheckedSurveys):
+            raise FileError("Finding banks needs two public surveys.")
+        found = moved_banks(*self.aligned)
+        return dict(looked=found.looked, gone=found.gone, alone=found.alone, patchy=found.patchy, banks=[
+            dict(whole=asdict(bank.whole), most_m=bank.most_m, length_m=bank.length_m, moved_m=[moved for *_, moved in bank.places],
+                 lines=self._lines_in_degrees([ends for *ends, _ in bank.places])) for bank in found.banks])
+
+    def _lines_in_degrees(self, lines) -> list:
+        frame = self.aligned[1].frame
+        ends = np.array(lines).reshape(-1, 2) + (frame.origin_east, frame.origin_north)
+        return np.column_stack(degrees(CRS.from_wkt(frame.crs)).transform(*ends.T)).reshape(-1, 2, 2).tolist()
+
+    def follow_bank(self, path) -> dict:
+        """Movement every 10 m along a drawn line. Only for two public surveys."""
+        self._need_alignment()
+        if not isinstance(self.aligned[2], CheckedSurveys):
+            raise FileError("Following a bank needs two public surveys.")
+        found = along_bank(*self.aligned, self._local(path))
+        return dict(whole=asdict(found.whole), length_m=found.length_m, distance_m=list(found.distance_m),
+                    places=[place and asdict(place) for place in found.places], lines=self._lines_in_degrees(found.lines))
 
     def _section(self, start, end) -> dict:
         section = asdict(cross_section(*self.aligned, start, end))
@@ -287,6 +445,7 @@ class Session:
         """The project file's bytes.
 
         details: scan_date, baseline_name, baseline_date, and measurements as [{kind, shape, result}].
+        For two public surveys also surveys: {earlier, later}, each with label, year, credit and height_reference.
         files: [{role, name, path}] of the originals, which are fingerprinted, not included. A
         streamed source has no path.
         """
@@ -304,9 +463,40 @@ class Session:
             digest = hashlib.file_digest(file, "sha256").hexdigest()
         return dict(role=role, name=name, sha256=digest, bytes=Path(path).stat().st_size)
 
+    def open_site(self, paths) -> dict:
+        """Several projects of one site, scanned on different days. Shows the newest, and keeps all for site_history."""
+        projects = sorted((open_project(Path(path).read_bytes()) for path in paths), key=lambda project: project.scan_date)
+        if any(isinstance(project.checked, CheckedSurveys) for project in projects):
+            raise FileError("One of these compares two public surveys. Only projects made from scans can be opened together.")
+        for before, after in zip(projects, projects[1:]):
+            if before.scan_date == after.scan_date:
+                raise FileError(f"Two of these projects are from {after.scan_date}. Choose one for each day.")
+        newest = projects[-1]
+        for project in projects:
+            if not same_baseline(newest.baseline, project.baseline):
+                raise FileError(f"The scans of {project.scan_date} and {newest.scan_date} were not compared with the same baseline, so "
+                                "they cannot be shown together. Align one of them again, with the baseline of the other.")
+        result = self._show(newest)
+        self.site = projects
+        return result | dict(dates=[project.scan_date for project in projects])
+
+    def site_history(self, line) -> dict:
+        """How far the edge on a drawn line had moved back on each day, and the clearest step between two of them."""
+        if not self.site:
+            raise FileError("Open several projects of one site first.")
+        dates = edge_history([(p.scan, p.baseline, p.checked) for p in self.site], *self._local(line), self.aligned[1].frame)
+        measured = [date for date in dates if not isinstance(date, str)]
+        step = clearest_step(measured)
+        return dict(years=[dict(source=dict(year=project.scan_date, label="Scan"), **(dict(refused=date) if isinstance(date, str) else asdict(date)))
+                           for project, date in zip(self.site, dates)],
+                    step=step and dict(zip(("index", "mean_m", "range_m"), step)))
+
     def open(self, path) -> dict:
-        project = open_project(Path(path).read_bytes())
+        return self._show(open_project(Path(path).read_bytes()))
+
+    def _show(self, project) -> dict:
         self.scan_path = self.first_path = self.baseline = self.pair = None
+        self.site = []
         self.aligned = project.scan, project.baseline, project.checked
         self.sources = project.sources
         measurements = []
@@ -318,7 +508,8 @@ class Session:
             **self._describe(project.checked), **self._change_picture(), measurements=measurements,
             bounds=self._degrees_around(project.baseline), baseline_picture=self._baseline_picture(project.baseline),
             scan_date=project.scan_date, baseline_name=project.baseline_name, baseline_date=project.baseline_date,
-            sources=[dict(role=str(s["role"]), name=str(s["name"])) for s in project.sources])
+            sources=[dict(role=str(s["role"]), name=str(s["name"])) for s in project.sources],
+            about_surveys=project.surveys)
 
     # Shared -------------------------------------------------------------------------------
 

@@ -1,5 +1,5 @@
 // Shows pictures on GeoLibre's map and lets the client draw on it.
-const ORDER = ["image", "baseline", "scan", "change"]; // bottom to top; drawings go above all of them
+const ORDER = ["image", "baseline", "later", "scan", "change"]; // bottom to top; drawings go above all of them
 
 export class SiteMap {
   constructor(app) {
@@ -40,6 +40,14 @@ export class SiteMap {
     if (higher) this.app.moveLayersToGroup([id], null, `fluxatlas-${higher}`);
   }
 
+  has(name) { return this.urls.has(name); }
+
+  // Changes a picture's opacity, on the map and in the Layers panel.
+  fade(name, title, opacity) {
+    const id = `fluxatlas-${name}`;
+    if (this.urls.has(name)) this.app.registerExternalNativeLayer({ id, name: title, type: "raster", opacity, nativeLayerIds: [id], sourceIds: [id] });
+  }
+
   hide(name) {
     if (!this.urls.has(name)) return;
     const id = `fluxatlas-${name}`;
@@ -56,7 +64,7 @@ export class SiteMap {
   background(sources, layers, wanted) {
     const map = this.getMap();
     if (!map?.getStyle()) return;
-    let above = map.getStyle().layers.find(({ id }) => id.startsWith("fluxatlas-"))?.id;
+    let above = map.getStyle().layers.find(({ id }) => /^(fluxatlas|shore)-/.test(id))?.id; // ours, and the lines of old shores
     for (const { choice, ...layer } of layers.toReversed()) { // from the top down
       const there = Boolean(map.getLayer(layer.id));
       if (wanted.has(choice)) {
@@ -100,6 +108,7 @@ export class Drawer {
     this.id = `fluxatlas-draw-${name}`;
     this.shapes = [];
     this.corners = null; // null when not drawing
+    this.marks = []; // results to show with the shape: { from, to, colour }
     this.click = (event) => {
       this.corners.push([event.lngLat.lng, event.lngLat.lat]);
       if (this.line && this.corners.length === 2) this.finish();
@@ -152,8 +161,9 @@ export class Drawer {
   draw() {
     const { map } = this.site;
     const shape = (type, coordinates) => ({ type: "Feature", properties: {}, geometry: { type, coordinates } });
-    const features = this.shapes.map((corners) => (this.line || this.path
-      ? shape("LineString", corners) : shape("Polygon", [[...corners, corners[0]]])));
+    const features = this.marks.map(({ from, to, colour }) => ({ ...shape("LineString", [from, to]), properties: { colour } }));
+    features.push(...this.shapes.map((corners) => (this.line || this.path
+      ? shape("LineString", corners) : shape("Polygon", [[...corners, corners[0]]]))));
     if (this.corners?.length) {
       features.push(shape("MultiPoint", this.corners));
       if (this.corners.length > 1) features.push(shape("LineString", this.corners));
@@ -166,7 +176,7 @@ export class Drawer {
       const add = (id, type, paint, filter) =>
         map.addLayer({ id: `${this.id}-${id}`, type, source: this.id, paint, ...(filter && { filter }) });
       add("fill", "fill", { "fill-color": this.colour, "fill-opacity": this.fill }, ["==", ["geometry-type"], "Polygon"]);
-      add("line", "line", { "line-color": this.colour, "line-width": 2 });
+      add("line", "line", { "line-color": ["coalesce", ["get", "colour"], this.colour], "line-width": ["case", ["has", "colour"], 4, 2] });
       add("corners", "circle", { "circle-color": "#ffffff", "circle-radius": 4, "circle-stroke-color": this.colour, "circle-stroke-width": 2 },
         ["in", ["geometry-type"], ["literal", ["Point", "MultiPoint"]]]);
     }
@@ -176,6 +186,7 @@ export class Drawer {
   remove() {
     this.stop();
     this.shapes = [];
+    this.marks = [];
     const map = this.site.getMap();
     if (!map) return;
     for (const id of ["corners", "line", "fill"]) {

@@ -1,12 +1,13 @@
 // The spinning globe, and what public data exists at a place the visitor chooses.
 import * as maplibregl from "./maplibre/maplibre-gl.mjs";
-import { searchTerrain } from "../plugins/fluxatlas/providers.js";
+import { providersAt, searchTerrain } from "../plugins/fluxatlas/providers.js";
 import { RELIEF, SATELLITE, WATER, depth, depthTile, landColours, reliefTile } from "../plugins/fluxatlas/surroundings.js";
 import { addBearings } from "./bearings.js";
 import { FADE_MS, fader } from "./fade.js";
 import { pictureHistory } from "./history.js";
 import { shorelines } from "./shorelines.js";
 import { yearsWithHeights } from "./lidar.js";
+import { setsAt, usCoastSets } from "../plugins/fluxatlas/us-coast.js";
 import { waterNear, waterTile } from "../plugins/fluxatlas/water.js";
 import { uploadPanel } from "./upload.js";
 
@@ -133,6 +134,20 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
       setTimeout(() => closeUpload(true), still ? 0 : 700); // once the workbench covers it
     },
   });
+  // Whether two dated surveys are likely here. Nobody is asked: this goes by outlines and by our own list.
+  let coast;
+  async function severalSurveys(place) {
+    const near = providersAt(place);
+    if (near.some(({ dated }) => dated)) return true;
+    if (!near.some(({ where }) => where === "unitedStates")) return false;
+    coast ??= usCoastSets().catch(() => []);
+    return new Set(setsAt(await coast, place).map(({ year }) => year)).size > 1;
+  }
+  // Two public surveys of the place in view, and no scan.
+  function compareSurveys() {
+    const { lng, lat } = map.getCenter();
+    openWorkbench("own", [], { surveys: true, view: { center: [lng, lat], zoom: map.getZoom() } });
+  }
   function showUpload() {
     globe.classList.add("uploading");
     $("#leave").textContent = "← Back to the globe";
@@ -296,6 +311,10 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
       : "Each square of the water map is about 30 m wide. A bank can retreat for years before one changes colour.");
     add(body, "button", "Compare scans of this place", { className: "button", type: "button", id: "compare-here", style: "margin-top:14px" })
       .addEventListener("click", showUpload);
+    const surveys = add(body, "button", "No scan? See what lidar shows",
+      { className: "button plain", type: "button", id: "surveys-here", style: "margin-top:14px", hidden: true });
+    surveys.addEventListener("click", compareSurveys);
+    severalSurveys(map.getCenter().toArray()).then((several) => { surveys.hidden = !several; });
     if (base !== "years") {
       add(body, "button", "See it through the years", { className: "button plain", id: "years-here", type: "button", style: "margin-top:14px" })
         .addEventListener("click", () => $('[data-base="years"]').click());
@@ -383,7 +402,11 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
       ? "A phone scan now. It can be compared with the lidar if the ground nearby has stayed the same."
       : "A phone scan now, as your starting point, and another after the next storm or thaw.");
     if (failed.length) add(body, "p", `Could not reach ${failed.join(" or ")}.`, { className: "note" });
-    add(body, "button", "Compare scans of this place", { className: "button", type: "button", style: "margin-top:14px" })
+    if (years.length > 1) {
+      add(body, "button", `See what changed, ${years[0]} to ${newest}`,
+        { className: "button", type: "button", id: "surveys-found", style: "margin-top:14px" }).addEventListener("click", compareSurveys);
+    }
+    add(body, "button", "Compare scans of this place", { className: years.length > 1 ? "button plain" : "button", type: "button", style: "margin-top:14px" })
       .addEventListener("click", showUpload);
   }
 }

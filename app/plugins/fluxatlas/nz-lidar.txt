@@ -1,0 +1,108 @@
+auckland/auckland-north_2016-2018 2016 2018 AY30:gjksg AY31:jysjk AY32:1vf9c AY33:1dv5s AY34:jz64g AZ29:blkw AZ30:jz6rj AZ31:jz6rj AZ32:4fl5v AZ34:f0 AZ35:1 BA30:agzvi BA31:jz6rj BA32:4zsmb BA33:7sk8w BB30:eo BB31:6n
+auckland/auckland-part-1_2024 2024 2024 AZ30:eze2o AZ31:jcpog AZ32:4dbls BA30:fgsgo BA31:jz6rj BA32:9npyb BB30:eo BB31:i327z BB32:9zldb BC31:s BC32:1
+auckland/auckland-part-2_2024 2024 2024 AY30:eze2o AY31:jysjk AY32:1vf9c AY33:3vri8 AY34:jz64g AZ29:blkw AZ30:jz3lr AZ31:jz6rj AZ32:29k3 AZ34:f0 AZ35:1 BA30:6mm BA32:fgxa8 BA33:9nzi8 BB32:hsw0o BB33:4zsov BB34:q3k BC32:o
+auckland/auckland-south_2016-2017 2016 2017 BA31:eze2o BA32:jl534 BA33:9dtkw BB31:i327s BB32:jz6rj BB33:xpmn BB34:tc BC31:s
+bay-of-plenty/bay-of-plenty_2018-2019 2018 2019 BC36:4ho1s BD36:hhnj BD37:am1up BD38:rgg0 BE36:5t00 BE37:jnxup BE38:bke8 BE39:qky BE40:z4x BE41:2dc BF38:aatxc BF39:mh34
+bay-of-plenty/bay-of-plenty_2019-2022 2019 2022 BC35:aatxc BC36:jnegw BC37:3w BC40:9zlds BD35:eo BD36:jz6rj BD37:jz65d BD38:jhp5t BD39:5m9s0 BD40:mh34 BD42:j7g1s BD43:jz6og BD44:n6g3 BE36:i1l9a BE37:jz6rj BE38:jz6rj BE39:jz6rj BE40:jz6ch BE41:jz6kg BE42:9zldr BE43:20i67 BF36:ah2xc BF37:jz6rj BF38:jz6rj BF39:jz6rj BF40:jz6rj BF41:5m9r BF42:3 BG37:c BG38:fgskf BG39:1ekf BG40:16n BH38:g
+bay-of-plenty/bay-of-plenty_2024 2024 2024 BC36:jmoe8 BD36:hhpb BD37:mggx BD38:hm9s0 BD39:mh34 BE37:jcw BE38:c0g BE39:m7 BE40:6ach BE41:2dc
+bay-of-plenty/tauranga-and-coast_2015 2015 2015 BC36:j07b4 BD36:hhpb BD37:cmht BD38:hrw1s BD39:mh34 BE39:f3 BE40:o2p BE41:c1s
+bay-of-plenty/tauranga_2022 2022 2022 BD36:81wcg BD37:e129 BD38:q2o
+bay-of-plenty/tauranga_2025 2025 2025 BD36:81wcg BD37:e129 BD38:q2o
+bay-of-plenty/waioweka-gorge_2026 2026 2026 BF41:9nn
+canterbury/amberley_2012 2012 2012 BV24:8z2m8 BW24:6ou
+canterbury/banks-peninsula_2018-2019 2018 2019 BX24:jz5z4 BX25:jyn0g BY24:pq BY25:35r
+canterbury/banks-peninsula_2023 2023 2023 BX24:jz0g0 BX25:jyn0g BY23:rg BY24:sf BY25:35r
+canterbury/canterbury_2010 2010 2010 BX20:e8 BX21:ajl9c BX22:4ycjk BX23:9nnk0 BY19:agg74 BY20:1w4jk BY21:9vjkw BY22:2t26 BY23:6 BZ18:bl6o BZ19:845c0 BZ20:s0u BZ21:3 CA19:4cr0
+canterbury/canterbury_2016-2017 2016 2017 BX19:fj20w BX20:jyfwg BX21:q2o BX22:1vfkc BX23:i3rgu BX24:1xjwg BY16:ab6yo BY17:1xvc3 BY19:o BY20:jx24f BY21:9z80x BY22:3 BY23:g BY24:1 BZ15:k0zk BZ16:26nn4 BZ20:bi BZ21:3 CA14:d1c CA15:m3k CA16:1ekg CA17:8z8xs CA19:3v280 CB17:3 CB19:4cli CC18:2hwcg CD18:4
+canterbury/canterbury_2018-2019 2018 2019 BU23:9zlds BU24:jny80 BU25:9zi80 BV23:d1s BV24:2kf BV25:5m9z BW22:jetj4 BW24:9so BX19:hy58g BX20:jz6o0 BX21:jz6qo BX22:29c0u BX23:rqb BX24:4cg00 BY17:ab6kg BY18:9i6tc BY19:i1l7g BY20:9zldr BY21:iynz BY22:2g2v BZ17:bl74 BZ18:bv0n3 BZ19:8l0xo BZ20:rog CA18:9zle8 CA19:20i5r CB18:bwyg CB19:4zfn
+canterbury/canterbury_2020-2023 2020 2025 BS24:3quio BS27:jyeps BS28:7hp0g BS29:tc BT22:9zlds BT23:jyeww BT24:jz6rj BT25:jhp28 BT26:jz6og BT27:jql1b BT28:2jx BU21:j7g1s BU22:jz6oo BU23:jz6rj BU24:jz6rj BU25:i3ri7 BU26:jz6ql BU27:q5f BV18:9zlds BV19:jwwlc BV20:jz6ps BV21:jz6rj BV22:jz6rj BV23:jz6rj BV24:jz6r5 BV25:9zldr BV26:5pr BW17:ikmbk BW18:jz6og BW19:jz6rj BW20:jz6rj BW21:jz6rj BW22:jz6rj BW23:jz6rj BW24:4iku7 BW25:1 BX15:hyo74 BX16:jz6rc BX17:jz6rj BX18:jz6rj BX19:jz6rj BX20:or9b BX21:5b BX22:r BX23:v BX24:lqj3 BX25:hgqo0 BY14:i1hq8 BY15:jz6ri BY16:jz6rj BY17:jz5z3 BY18:i2cxr BY19:4iku7 BY20:1 BY21:97i0w BY22:2s5c BY23:s0 BY24:rz BY25:35r BZ13:cn4 BZ14:jz6ri BZ15:jz6rj BZ16:il5pb BZ17:jz6rj BZ18:jyipl BZ19:jyz1j BZ20:v6g BZ21:3 CA14:fl533 CA15:jz6rj CA16:jz6rj CA17:jz6rj CA18:jz6rj CA19:39gbz CB15:bs7w CB16:flv5r CB17:4zsov CB18:pa7 CB19:4btx CC16:g CC17:3
+canterbury/cheviot_2015 2015 2015 BU26:4dbls BV26:6
+canterbury/christchurch-and-ashley-river_2018-2019 2018 2019 BW23:a0874 BW24:4dh4w BX23:dcs BX24:aiun
+canterbury/christchurch-and-selwyn_2015 2015 2015 BW21:fgruo BW22:1w5c0 BW23:9zlds BW24:4dbls BX20:e8 BX21:aggzj BX22:jum0f BX23:1xwgs BX24:aiun BY22:joe BY23:6f
+canterbury/christchurch_2020-2021 2020 2021 BW23:9zlds BW24:4dbls BX23:dcs BX24:aiun
+canterbury/christchurch_2024-2025 2024 2025 BW23:9zlds BW24:4dbls BX23:dcs BX24:aiun
+canterbury/hawarden_2015 2015 2015 BV24:4w0
+canterbury/hurunui-rivers_2013 2013 2013 BU23:9zlds BU24:jtl98 BU25:18xgh BU26:8vk74 BV23:eo BV24:sf BV25:eb BV26:68
+canterbury/kaikoura-and-waimakariri_2022 2022 2022 BS28:8qn7k BT27:i2vwg BT28:ss BW22:iugao BW23:hhaf4 BW24:4dbls BX22:o BX23:v
+canterbury/kaikoura_2012 2012 2012 BS28:97uo0 BS29:sg BT26:b8jk BT27:jz3ls BT28:mjn2 BU26:faz9c BU27:q5f BV26:5o
+canterbury/kaikoura_2016-2017 2016 2017 BR28:g BR29:j75s1 BS27:iq8lc BS28:9yq6o BS29:2jz BT26:juzgw BT27:jz6pr BT28:2jz BU25:mgwo BU26:2r11b BU27:v7
+canterbury/mackenzie_2015 2015 2015 BY16:hhaf4 BY17:mh34 BZ15:alc74 BZ16:9ocu7 BZ17:x CA16:1z
+canterbury/mackenzie_2026 2026 2026 BY16:agzk0 BY17:ox5v BZ15:alam8 BZ16:9ocu7 BZ17:x CA16:2v
+canterbury/rangiora_2014 2014 2014 BW22:hds0 BW23:i3ls0 BW24:4iktc BX23:g BX24:1
+canterbury/selwyn_2023 2023 2023 BW21:fgruo BW22:9f85c BX20:e8 BX21:ajym7 BX22:jz6rj BX23:jz6qv BX24:onb4 BY22:joe BY23:6v BY24:1
+canterbury/timaru-rivers_2014 2014 2014 BY19:jaio0 BY20:1w4jk BZ19:bx0e BZ20:uzr
+canterbury/waimakariri_2023 2023 2023 BW22:iugao BW23:hhaf4 BW24:4dbls BX22:o BX23:v
+canterbury/waimate_2026 2026 2026 BZ19:2hwcg CA18:9zlds CA19:4iei7 CB18:fl4pc CB19:52p3
+gisborne/gisborne_2018-2020 2018 2020 BD43:agzr4 BD44:jz6ri BD45:9zkm8 BD46:pa8 BE42:jaio0 BE43:jz4bc BE44:jz6rj BE45:n8tj BF40:aatxc BF41:jz40g BF42:jz6rj BF43:jz6rj BF44:jz6rj BF45:td BG40:dco BG41:fjpq7 BG42:jz6rj BG43:4zsov BG44:s1b BH41:g BH42:den BH43:2g3
+gisborne/gisborne_2023 2023 2023 BD43:agzr4 BD44:jz6ri BD45:9zkm8 BD46:pa8 BE42:jaio0 BE43:jz4bc BE44:jz6rj BE45:n8tj BF40:aatxc BF41:jz40g BF42:jz6rj BF43:jz6rj BF44:jz6rj BF45:td BG40:dco BG41:fjpq7 BG42:jz6rj BG43:4zsov BG44:s1b BH41:g BH42:den BH43:2g3
+gisborne/hicks-bay_2026 2026 2026 BD44:a80 BD45:2e8
+hawkes-bay/gisborne-and-hawkes-bay-cyclone-gabrielle-river-flood_2023 2023 2023 BE44:eze2o BF42:faznk BF43:20eoy BF44:fl4m4 BG42:aatxk BG43:4ie9v BH40:d1c BH41:9zvs BJ38:hyo74 BJ39:4ixty BK38:a087w BK39:4ixgn BL37:cn4 BL38:cn0 BL39:1
+hawkes-bay/hawkes-bay_2020-2021 2020 2021 BG38:aatxc BG39:jz5z4 BG40:jz6qo BG41:jnkyo BG42:mh34 BH36:hhaf4 BH37:jqeps BH38:jz6oo BH39:jz6rj BH40:jz6rj BH41:18y67 BH42:flv4z BH43:4e1og BJ36:fjov0 BJ37:jz6rj BJ38:jz6rj BJ39:4ixvj BJ40:z BJ42:d1s BJ43:vb BK36:fgm54 BK37:jz6rj BK38:jz6rj BK39:jz6cn BK40:q2o BL36:hhnc BL37:jcpof BL38:jz6rj BL39:1xp1b BM37:fjov2 BM38:20ikf BM39:3
+hawkes-bay/hawkes-bay_2023 2023 2024 BG38:jny80 BG39:jz5z4 BG40:jz6qo BG41:jnkyo BG42:mh34 BH36:hyhvk BH37:jz6ra BH38:jz6rj BH39:jz6rj BH40:jz6rj BH41:18y67 BH42:flv4z BH43:4e1pc BJ36:fjov0 BJ37:jz6rj BJ38:jz6rj BJ39:4ixvj BJ40:z BJ42:d1s BJ43:vb BK36:fgm54 BK37:jz6rj BK38:jz6rj BK39:jz6cn BK40:q2o BL36:hhnc BL37:jcpof BL38:jz6rj BL39:1xp1b BM37:fjov2 BM38:20ikf BM39:3
+manawatu-whanganui/dannevirke_2022 2022 2022 BL36:2hwcg BM36:3o
+manawatu-whanganui/horowhenua_2025 2025 2025 BM33:jbb40 BM34:4ffgg BN32:bl6o BN33:2a67 BN34:z
+manawatu-whanganui/levin_2024 2024 2024 BN33:269vk
+manawatu-whanganui/manawatu-whanganui_2015-2016 2015 2016 BG32:7q4g0 BJ33:ka2o BJ34:2680 BK31:eze2o BK32:jcpog BK33:mh34 BK34:eze2o BK35:mh34 BL31:o BL32:bs4f BL33:jz6r1 BL34:jezuk BL35:4dblt BM33:alcda BM34:jb1mn BM35:10iqv BM36:2680 BN32:b8jk BN33:2o7k BN34:2p
+manawatu-whanganui/manawatu-whanganui_2022-2023 2022 2023 BL32:bl6o BL33:jyjuo BL34:jyhhc BL35:9zlds BL36:4hjb4 BM33:dqfx4 BM34:ez7rj BM35:jz6mw BM36:rtz BN33:u BN34:h BN35:6n
+manawatu-whanganui/manawatu-whanganui_2024 2024 2024 BK35:i0ydc BK36:9nnk0 BL34:lq80 BL35:jb5zk BL36:rqn BL37:4dbls BM35:53i BM36:jyexk BM37:jyn6v BM38:1vf9c BN35:heds BN36:am2gv BN37:or9b BN38:3
+manawatu-whanganui/oroua_2025 2025 2025 BK35:jhmo0 BL34:hytn4 BL35:jyu4f BL36:269yn BM33:ab6kg BM34:211j2 BM35:54r
+manawatu-whanganui/palmerston-north_2018 2018 2018 BM34:jbxts BM35:onds BN34:s
+manawatu-whanganui/rangitikei-river_2021 2021 2021 BK35:i0ydc BK36:1wtts BL33:9zlds BL34:210jk BM33:5i0 BM34:1
+manawatu-whanganui/whanganui-river-catchment_2025 2025 2025 BF33:9zlds BF34:jxs74 BF35:mh34 BG31:aatxc BG32:jz5vk BG33:jz6rf BG34:jz6rj BG35:1 BH32:hys4f BH33:jz6rj BH34:jz6rj BH35:n78g BJ32:jc0e7 BJ33:9zldr BJ34:2a67 BK31:eze2o BK32:jz5wc BK33:jz6rj BK34:20hyf BL31:g BL32:jof BL33:5xb
+manawatu-whanganui/whanganui-urban_2020-2021 2020 2021 BK32:4zsow BK33:eze2o BL32:joe BL33:5xb
+marlborough/blenheim_2014 2014 2014 BQ28:jtkhs BQ29:okxs BR27:f0 BR28:dfj BR29:5pj
+marlborough/marlborough_2018 2018 2018 BQ28:ab6yo BQ29:n8tc BR26:mtc BR27:6n BR28:eze34 BR29:9nt6p BS28:ri BS29:6b
+marlborough/marlborough_2020-2022 2020 2022 BN28:jbnr4 BN29:olq8 BP27:i1hc0 BP28:jz6rj BP29:jz6cn BP30:4i9ds BQ26:jafwg BQ27:jz6rj BQ28:jz6rj BQ29:2t4v BQ30:z BR25:jyeww BR26:jz6rj BR27:jz6rj BR28:jz6rj BR29:jufhj BS24:i1hqo BS25:jz6rj BS26:jz6rj BS27:26nsv BS28:35b BS29:2jy BT24:d24 BT25:jc0e7 BT26:or9b BT27:x BU25:8
+marlborough/marlborough_2026 2026 2026 BP27:9zlds BP28:mh34 BQ27:s BQ28:jtkht BQ29:okxs BR27:g BR28:pr BR29:6f
+nelson/nelson_2021 2021 2021 BP26:eze2o BP27:4n5kw BQ26:aj98 BQ27:13
+nelson/nelson_2025 2025 2025 BP26:9zlds BP27:4hjb4 BQ26:aj98 BQ27:13
+nelson/top-of-the-south-flood_2022 2022 2022 BN24:4zsow BN25:9d4ao BP24:bl6o BP25:268f BP26:eze2o BP27:jwdmo BQ25:ab6yo BQ26:4ok58 BQ27:4v BR26:1
+northland/marsden-point_2016 2016 2016 AX30:bl6o AX31:q2o
+northland/northland_2018-2020 2018 2020 AS21:iyo AS22:2g0 AT24:ajxte AT25:9i6zz AU25:ah333 AU26:jz6e8 AU27:jx5b4 AU28:jcpog AU29:1vf9c AV25:hds0 AV26:jz6rj AV27:jz6rj AV28:jz6rj AV29:jz6ch AV30:9i58g AW26:bs7z AW27:jz6rj AW28:jz6rj AW29:jz6rj AW30:jz6r3 AW31:28sg0 AW32:q3k AX27:bs7y AX28:jz6rj AX29:jz6rj AX30:jz6rj AX31:b2dpf AX32:okxs AY28:bs7y AY29:jz6rj AY30:jz6rj AY31:rjsj AY32:1 AZ29:ri AZ30:6
+northland/northland_2024 2024 2024 AW29:jafi8 AW30:jz5z4 AW31:1xjwg AX28:j9wjk AX29:n732 AX30:ald6n AX31:rjs3 AY28:bs7y AY29:jz6qr AY30:jz6rc AY31:rjs3 AZ29:ri AZ30:6
+northland/whangarei-heads_2016 2016 2016 AX30:d8g AX31:4d9c
+otago/balclutha_2020 2020 2020 CF14:fgruo CF15:4o6ps CG14:o CG15:2v
+otago/cardrona_2025 2025 2025 CB12:4cg0
+otago/central-otago_2021 2021 2021 CD13:i1l6o CD14:9nzse CE13:o CE14:2v
+otago/central-otago_2022-2023 2022 2023 CA14:hppts CA15:4dbls CB13:eze2o CB14:jz5ss CB15:jz6cn CC12:fglj4 CC13:jz6os CC14:jz6rj CC15:1xlk7 CD12:o CD13:pa7 CD14:5xb CD15:1
+otago/coastal-catchments_2021 2021 2021 CB18:faz9c CB19:20d1c CC17:a04qo CC18:4il8c CC19:1 CD16:g CD17:jz6rb CD18:rtz CE15:j1h4w CE16:jz56o CE17:mh33 CE18:rq8 CF14:ab6kg CF15:jz6rj CF16:uzz CG13:jbb40 CG14:9zlaw CG15:2g7 CH13:s
+otago/dunedin-and-mosgiel_2021 2021 2021 CE16:bl6o CE17:50xs
+otago/kingston_2025 2025 2025 CD11:c
+otago/otago_2016 2016 2016 CB12:20hp4 CB13:x CB14:jwwzk CB15:olq8 CB17:jpj CB18:hgkdc CB19:20em8 CC11:g CC12:3 CC13:brk CC14:e7 CC16:8tgcg CC17:hhaf4 CC18:59mn CC19:1 CD15:31xc0 CD16:1xlnr CD17:ew CD18:2jl CE13:1xj40 CE16:9zjsw CE17:rnk CF15:3quj4 CF16:3 CG15:2v
+otago/queenstown_2016 2016 2016 CB11:jcpog CB12:mh34 CC11:a9r CC12:1
+otago/queenstown_2021 2021 2021 CB11:iq8lc CC11:e7
+otago/wanaka_2022-2023 2022 2023 CA12:eze2o CA13:1xj40 CB12:o CB13:2r
+southland/southland_2020-2023 2020 2024 CB08:j7mzc CB09:9i6u8 CC07:jbzio CC08:jz6rj CC09:jz6rj CC10:amskh CC11:4dbls CC12:7hp1c CD06:fglj4 CD07:jz6rj CD08:jz6rj CD09:jz6rj CD10:jz6rj CD11:jz6r3 CD12:jz6ri CD13:x CE06:o CE07:hyotb CE08:jz6rj CE09:jz6rj CE10:jz6rj CE11:jz6rj CE12:jytin CF07:ec7oe CF08:jz6rj CF09:jz6rj CF10:jz6rj CF11:jz6rj CF12:jz6rj CF13:1xjxd CG08:joc CG09:b27 CG10:jc0e7 CG11:jz6rj CG12:jz6rj CG13:9i3qb CH10:s CH11:3 CH12:v CH13:f
+southland/stewart-island-rakiura-oban_2021 2021 2021 CH09:9zlds CH10:mh34 CJ09:g CJ10:1
+taranaki/taranaki_2021 2021 2021 BG30:9zlds BG31:jyfwg BG32:olq8 BH28:j9wjk BH29:jz6o0 BH30:jz6rc BH31:jz6rj BH32:9zkrn BJ28:fl527 BJ29:jz6rj BJ30:jz6rj BJ31:jz6rj BJ32:4fhuv BK28:g BK29:f3 BK30:ajxtr BK31:jz6rj BK32:ox67 BL31:s
+tasman/abel-tasman-and-golden-bay_2016 2016 2016 BN24:hppts BN25:4hjb4 BP24:o BP25:26aq5
+tasman/abel-tasman-and-golden-bay_2023 2023 2023 BN23:hsiyo BN24:hrzcw BN25:4hjb4 BP23:s BP24:d94 BP25:avbh
+tasman/golden-bay_2017 2017 2017 BM24:jcpog BM25:1vf9c BN23:ht5sg BN24:rjsv BN25:f BP23:s BQ25:aatxc BQ26:n6dc BR24:fg8w0 BR25:1w4jk BR26:1
+tasman/motueka-river-valley_2018-2019 2018 2019 BP24:9zlds BP25:1yxog BQ24:jz5wc BQ25:izl
+tasman/motueka-river-valley_2024 2024 2024 BP24:9zlds BP25:4dbls BQ24:jcn88 BQ25:5pj
+tasman/richmond-and-motueka_2015 2015 2015 BP25:90h6o BQ25:5k07w BQ26:rq8
+tasman/tasman-bay_2022 2022 2022 BP25:90h6o BQ25:9axzw BQ26:n8tc BR25:6
+tasman/tasman_2008-2015 2008 2015 BM24:7hp1c BN24:hrzda BN25:1vf9c BP24:bs48 BP25:9n3sx BP26:eze2o BP27:4hjb4 BQ24:fgsgg BQ25:9yw3j BQ26:xpmk BQ27:13 BR22:9zlds BR23:1vf9c BR24:9zleg BR25:mhyf BR26:1
+tasman/tasman_2020-2022 2020 2022 BN22:fg8w0 BN23:jz6kg BN24:9i3q8 BN25:4dbls BP22:g BP23:aj9bz BP24:jz6rj BP25:nca7 BQ23:j9wjk BQ24:jtdkv BQ25:jytfk BQ26:4iayo BR22:ja96o BR23:jz6rj BR24:jz6rj BR25:26b5r BR26:13 BS22:i1mu6 BS23:jz6rj BS24:4ok5b BS25:x BT22:g BT23:btr BT24:z
+tasman/waimea-dam_2023 2023 2023 BQ26:mh34
+waikato/hamilton_2019 2019 2019 BD33:i1mti BD34:1xli8
+waikato/hamilton_2023 2023 2023 BD33:i1mti BD34:1xli8
+waikato/hamilton_2025 2025 2025 BD33:i1mti BD34:1xli8
+waikato/huntly_2015-2019 2015 2019 BB32:7hp1c BB33:1vf9c BC31:jkg BC32:b8z3 BC33:4ikrr BC34:fgvrw BC35:onc0 BD33:4
+waikato/reporoa-and-upper-piako-river_2019 2019 2019 BD35:1xlk0 BF37:5m8w0 BF38:268w
+waikato/thames_2017-2019 2017 2019 BB34:ab6kg BB35:1w4jk BC35:4wz
+waikato/waikato_2021 2021 2021 AZ34:jc54w AZ35:fm7sw BA34:i1mu6 BA35:jz6rd BA36:1w6zr BB31:9zlds BB32:jcpog BB33:jz0g0 BB34:jxgyg BB35:jz6rj BB36:1xott BB37:1 BC31:abdi0 BC32:jz6rj BC33:jz6rj BC34:jnldr BC35:jz6rj BC36:rqb BD31:aatxc BD32:jz6rj BD33:jz6rj BD34:jz6rj BD35:jz6rj BD36:1xli8 BE31:fgrv4 BE32:jz6rj BE33:jz6rj BE34:jz6rj BE35:jz6rj BE36:jhyw3 BF31:i1l7c BF32:jz6rj BF33:jz6rj BF34:hhaf3 BF35:jz6rj BF36:jyu4f BF37:jcpog BF38:1vf9c BG31:ogu BG32:2ghr BG33:e7 BG34:fgs9d BG35:9ocu7 BG36:jyhhb BG37:jz6rj BG38:jnl5z BH34:ab76g BH35:jz6rb BH36:jz6rj BH37:jz6rj BH38:5xb BJ34:m0 BJ35:sf BJ36:1
+waikato/waikato_2024 2024 2024 AZ34:jc54w AZ35:mh34 BA34:i1i1o BA35:jz6qp BA36:n76o BB33:agzk0 BB34:jxgzc BB35:jz6rj BB36:1xlk1 BC31:jcw BC32:6 BC33:eo BC34:i1mv3 BC35:jz6rj BC36:rqb BD34:jko BD35:i1nnj BD36:onc0
+waikato/west-coast-and-hauraki-plains_2015 2015 2015 BB33:bl6o BB34:9up7k BC31:abdhk BC32:mh34 BC33:eze2o BC34:4zn32 BC35:4evs0 BD31:aatxc BD32:ondt BD34:3 BE31:5h6hc BE32:x BF31:2qyl4 BF32:3 BG31:4w6
+wellington/hutt-city_2021 2021 2021 BP32:3quio BQ31:eo BQ32:2jr
+wellington/hutt-city_2025 2025 2025 BP32:3quio BQ31:eo BQ32:2jr
+wellington/kapiti-coast_2021 2021 2021 BN32:famm8 BN33:1xjwg BP32:5i4 BP33:3
+wellington/kapiti-coast_2024-2025 2024 2025 BN32:famm8 BN33:1xjwg BP32:5i4 BP33:3
+wellington/porirua_2023 2023 2023 BP31:fg8w0 BP32:4iayo BQ31:g BQ32:1
+wellington/south-wairarapa_2025 2025 2025 BP33:j73eo BP34:1vf9c BQ32:he68 BQ33:42327 BQ34:v7
+wellington/upper-hutt-city_2021 2021 2021 BP32:hsiyo BP33:mh34 BQ32:c
+wellington/upper-hutt-city_2025 2025 2025 BP32:hsiyo BP33:mh34 BQ32:c
+wellington/wellington-city_2019-2020 2019 2020 BP31:9zlds BQ31:3fz0 BQ32:w
+wellington/wellington-city_2025 2025 2025 BP31:9zlds BQ31:3fz0 BQ32:w
+wellington/wellington_2013-2014 2012 2014 BN32:gjksg BN33:jyi9s BN34:jyznk BN35:jvqps BN36:jz56o BN37:olq8 BP31:fg8w0 BP32:jz6qn BP33:jz6rj BP34:jz6rj BP35:jz6rj BP36:20ovz BQ31:eqyk BQ32:2hwcf BQ33:jz6rj BQ34:jz6rj BQ35:59mn BQ36:1 BR33:5i7 BR34:13
+west-coast/west-coast_2020-2022 2020 2024 BN22:hmwow BP22:jbzku BP23:jytep BP24:mh34 BQ21:9zlds BQ22:jz5y6 BQ23:4zsov BQ24:q5j BR20:jyhhc BR21:jz6oo BR22:4zsov BR23:tf BS19:faznk BS20:jz6rj BS21:jz6rj BS22:jhs9z BT19:jbxug BT20:jz6rj BT21:jz6rj BT22:jz6rj BT23:26an7 BU18:ja96o BU19:jz6rj BU20:jz6rj BU21:9zldr BU22:5xb BV16:hy58g BV17:jz400 BV18:jz6rj BV19:4ok5b BV20:cn3 BV21:2r BW14:eze2o BW15:jyeps BW16:jz6rj BW17:9zldr BW18:vlr BW19:1 BX12:9zlds BX13:jy4u8 BX14:jz6qk BX15:9ocu7 BX16:16n BX17:7 BY10:iq8lc BY11:jwq9s BY12:jz6qk BY13:jz6rj BY14:xpmn BY15:2v BZ09:jz47k BZ10:jz6rj BZ11:9zldr BZ12:1kv BZ13:73 CA10:cn3 CA11:33

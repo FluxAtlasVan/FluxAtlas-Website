@@ -1,6 +1,8 @@
-// Which listed Canadian surveys really have ground heights near a place. The catalogue only gives
+// Which listed surveys of Canada, the US and New Zealand really have ground heights near a place. The lists only give
 // rectangles, and a survey of New Brunswick has one that covers Prince Edward Island.
 import { hasHeights } from "../plugins/fluxatlas/terrain.js";
+import { nzPosition } from "../plugins/fluxatlas/nz-lidar.js";
+import { usPosition } from "../plugins/fluxatlas/us-lidar.js";
 
 // Longitude and latitude to EPSG:3979, the national grid these files use (Lambert conformal conic).
 export function nationalGrid(longitude, latitude) {
@@ -17,12 +19,13 @@ export function nationalGrid(longitude, latitude) {
   return [radius(rad(latitude)) * Math.sin(angle), radius(first) - radius(rad(latitude)) * Math.cos(angle)];
 }
 
-// The years with heights within about 500 m. Only Canadian files are opened: the others are small tiles.
-const canadian = (provider) => provider === "Natural Resources Canada";
+// The years with heights within about 500 m. Files of other countries are not opened: they are small tiles.
 export async function yearsWithHeights(sources, longitude, latitude) {
   const point = nationalGrid(longitude, latitude);
-  const surveys = sources.filter(({ provider, url, year }) => year && (!canadian(provider) || url.endsWith("-dtm.tif")));
+  const positions = { "Natural Resources Canada": (epsg) => (epsg === 3979 ? point : null), USGS: usPosition([longitude, latitude]),
+    "Land Information New Zealand": nzPosition([longitude, latitude]) };
+  const surveys = sources.filter(({ provider, url, year }) => year && (provider !== "Natural Resources Canada" || url.endsWith("-dtm.tif")));
   const years = await Promise.all(surveys.map(async ({ provider, url, year }) =>
-    (!canadian(provider) || await hasHeights(url, (epsg) => (epsg === 3979 ? point : null)) ? year : null)));
+    (!positions[provider] || await hasHeights(url, positions[provider]) ? year : null)));
   return [...new Set(years.filter(Boolean))].sort();
 }

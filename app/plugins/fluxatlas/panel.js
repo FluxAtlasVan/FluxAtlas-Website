@@ -2,24 +2,37 @@
 import { EARLIEST, dateFromName, isPossible, today } from "./dates.js";
 import { Drawer, SiteMap } from "./map.js";
 import { download, openReport } from "./report.js";
-import { drawSection, drawSlice } from "./section.js";
+import { drawSection, drawSlice, drawStretch, stretchColour } from "./section.js";
 import { PHOTO_LAYERS, PHOTO_SOURCES, photosAt } from "./photos.js";
 import { SHORE_PANEL, ShorePanel } from "./shore-panel.js";
+import { drawHistory, historyCsv, historyFile, historyWords, siteBaseline } from "./history.js";
+import { PAIR_PANEL, SurveyPair, rateWords, surveyName } from "./survey-pair.js";
 import { MAP_LAYERS, MAP_SOURCES, depthTile, reliefTile, structuresIn } from "./surroundings.js";
 import { openView } from "./view3d.js";
 import { waterTile } from "./water.js";
-import { EMAIL, comparisonWords, distanceWords, refusalEmail } from "./words.js";
+import { bankWords, comparisonWords, distanceWords, EMAIL, movedCsv, movedWords, refusalEmail, stretchCsv, stretchWords } from "./words.js";
 
 const PANEL = `
   <div class="fluxatlas">
     <p class="fluxatlas-note" data-part="guide"></p>
     <section>
-      <label>Open a saved project <input name="project" type="file" accept=".fluxatlas"></label>
+      <h3 id="fluxatlas-start">What do you have?</h3>
+      <div class="fluxatlas-start" role="group" aria-labelledby="fluxatlas-start">
+        <button type="button" data-start="scan"><strong>A phone scan</strong>Measure what changed since a baseline</button>
+        <button type="button" data-start="surveys"><strong>No scan</strong>Compare two public surveys of a place</button>
+        <button type="button" data-start="shore"><strong>Only a place</strong>See its shoreline over the years</button>
+      </div>
+      <details data-part="saved">
+        <summary>Or a saved project</summary>
+        <label>FluxAtlas files <input name="project" type="file" accept=".fluxatlas" multiple></label>
+        <p class="fluxatlas-small">Did you save a project after each visit to a site? Choose them all at once to see when its edge moved.</p>
+      </details>
       <p data-part="project-info"></p>
     </section>
 
     <section>
-      <h3>Background maps</h3>
+      <details data-part="maps">
+      <summary><strong>Background maps</strong></summary>
       <label class="fluxatlas-inline"><input type="checkbox" data-map="relief"> Relief and sea floor</label>
       <label class="fluxatlas-inline"><input type="checkbox" data-map="satellite"> Satellite, once you zoom in</label>
       <label class="fluxatlas-inline"><input type="checkbox" data-map="photos"> Aerial photos, close up</label>
@@ -53,16 +66,20 @@ const PANEL = `
           pictures that people share, and takes yours.</p>
         <p>Your picture is opened on this computer and never sent. It is for looking at: nothing is measured from it.</p>
       </details>
+      </details>
     </section>
-${SHORE_PANEL}
-    <section>
+${SHORE_PANEL}${PAIR_PANEL}
+    <section data-for="scan">
       <h3>1. Scan</h3>
       <label>Georeferenced LAS file <input name="scan" type="file" accept=".las"></label>
+      <p class="fluxatlas-small">The scan stays on this computer. The background maps come from outside, so their providers can see which
+        area you look at. To keep a place private, untick everything under Background maps first.</p>
       <p data-part="scan-info"></p>
+      <p class="fluxatlas-warning" data-part="scan-twice" hidden></p>
       <label>Day it was scanned <input name="scan-date" type="date"></label>
     </section>
 
-    <section>
+    <section data-for="scan">
       <h3>2. Baseline</h3>
       <label>Your survey: GeoTIFF, or .bin with .hdr
         <input name="survey" type="file" accept=".tif,.tiff,.bin,.hdr" multiple></label>
@@ -72,20 +89,22 @@ ${SHORE_PANEL}
         <input name="first-date" type="date"></label>
       <p>Or public lidar, where a country shares it:</p>
       <button type="button" data-action="search">Find public terrain</button>
-      <p class="fluxatlas-small" data-part="who">Only the mapping agencies that cover the place are asked. They will see
-        roughly where the scan is. The scan itself is never sent.</p>
+      <p class="fluxatlas-small" data-part="who">Only the mapping agencies that cover the place, or the
+        companies that host their maps, are asked. They will see roughly where the scan is. The scan itself is never sent.</p>
       <div data-part="sources" hidden>
         <select aria-label="Public terrain found"></select>
         <button type="button" data-action="stream">Use this terrain</button>
         <p class="fluxatlas-small" data-part="credit"></p>
       </div>
       <p data-part="baseline-info"></p>
+      <p class="fluxatlas-warning" data-part="first-twice" hidden></p>
     </section>
 
-    <section>
+    <section data-for="scan">
       <h3>3. Stable ground</h3>
       <p>Outline ground that has not moved since the baseline, as it appears on the scan. Include
-        slopes or bumps, not only flat ground.</p>
+        slopes or bumps, not only flat ground. Reach 30 m or more behind the edge if the scan
+        does. A bank 3 m high or more is left out by itself, in case it moved.</p>
       <button type="button" data-action="draw">Draw an area</button>
       <button type="button" data-action="clear">Clear</button>
       <p data-part="areas"></p>
@@ -96,10 +115,13 @@ ${SHORE_PANEL}
         Nothing in this scan has moved</label>
     </section>
 
-    <section>
+    <section data-for="scan">
       <h3>4. Align</h3>
       <button type="button" data-action="align">Align scan</button>
       <p data-part="needed"></p>
+    </section>
+
+    <section data-part="outcome">
       <div data-part="status" role="status"></div>
       <progress max="1" hidden></progress>
       <div data-part="result" hidden>
@@ -108,6 +130,7 @@ ${SHORE_PANEL}
         <p data-part="help" hidden><a>Email us about this site</a>. You can read and change the email before you
           send it. It holds the reasons above, but not your scan, its name or its location. Or write
           to ${EMAIL}.</p>
+        <p class="fluxatlas-warning" data-part="cautions" hidden></p>
         <p class="fluxatlas-warning" data-part="relative" hidden>Relative change only: the baseline is a
           phone scan, so its own position errors remain.</p>
         <details>
@@ -116,10 +139,10 @@ ${SHORE_PANEL}
             <tr><th>East</th><td><span data-value="d_east"></span> m</td></tr>
             <tr><th>North</th><td><span data-value="d_north"></span> m</td></tr>
             <tr><th>Up</th><td><span data-value="d_up"></span> m</td></tr>
-            <tr><th>Turn (counterclockwise)</th><td><span data-value="yaw_deg"></span>°</td></tr>
-            <tr><th>Likely sideways error at the edge</th><td><span data-value="position_uncertainty_m"></span> m</td></tr>
+            <tr data-part="turn"><th>Turn (counterclockwise)</th><td><span data-value="yaw_deg"></span>°</td></tr>
+            <tr><th data-part="sideways">Likely sideways error at the edge</th><td><span data-value="position_uncertainty_m"></span> m</td></tr>
             <tr><th>Misfit, best 60%</th><td><span data-value="rms_m"></span> m</td></tr>
-            <tr><th>Misfit on ground left out</th><td><span data-value="held_out_rms_m"></span> m</td></tr>
+            <tr><th data-part="left-out">Misfit on ground left out</th><td><span data-value="held_out_rms_m"></span> m</td></tr>
             <tr><th>Stable ground used</th><td><span data-value="stable_m2"></span> m²</td></tr>
             <tr><th>Height reference</th><td><span data-value="height_reference"></span></td></tr>
           </table>
@@ -129,12 +152,30 @@ ${SHORE_PANEL}
     </section>
 
     <section data-part="measure" hidden>
-      <h3>5. Measure change</h3>
+      <h3 data-part="measure-title">5. Measure change</h3>
       <p>The map shows height change since the baseline:</p>
       <div class="fluxatlas-ramp" data-part="ramp"></div>
       <p class="fluxatlas-ends"><span data-part="loss"></span><span>no change</span><span data-part="gain"></span></p>
+      <p class="fluxatlas-warning" data-part="water-warning" hidden>Colours over water mean nothing. Surveys only guess at
+        its surface.</p>
       <p class="fluxatlas-small">The colours are see-through, here and on the map, so the ground shows behind
         them. To change that, use Opacity for Height change in the Layers panel.</p>
+      <div data-part="fade">
+        <p>See the ground on each date:</p>
+        <div class="fluxatlas-fade"><span data-part="fade-from"></span>
+          <input name="fade" type="range" min="0" max="100" value="0"><span data-part="fade-to"></span></div>
+        <label class="fluxatlas-inline"><input name="colours" type="checkbox" checked> Show the change colours</label>
+      </div>
+      <div data-part="find" hidden>
+        <button type="button" data-action="find-moved">Find banks that moved</button>
+        <p class="fluxatlas-small">Looks at all steep ground in the square, 2.5 m high or more. A stretch counts when three places
+          in a row moved the same way, by a metre or more.</p>
+        <p data-part="moved"></p>
+        <ol class="fluxatlas-moved" data-part="moved-list"></ol>
+        <p class="fluxatlas-small" data-part="moved-care" hidden>Building work, moving dunes, and plants mistaken for ground show up
+          too. Look at the photos before you trust one.</p>
+        <button type="button" data-action="moved-csv" hidden>Save the list (CSV)</button>
+      </div>
       <button type="button" data-action="volume">Outline an area for volume</button>
       <p data-part="volume"></p>
       <p class="fluxatlas-small" data-part="volume-notes"></p>
@@ -142,14 +183,26 @@ ${SHORE_PANEL}
       <p data-part="retreat"></p>
       <p class="fluxatlas-small" data-part="retreat-notes"></p>
       <div class="fluxatlas-section" data-part="section"></div>
-      <p class="fluxatlas-small">Ranges are 95%, tested on made-up banks only. They do not include errors
-        in the baseline, plants, or even sinking of the whole scan.</p>
+      <div data-part="every" hidden>
+        <button type="button" data-action="every">Show this bank in every survey</button>
+        <p class="fluxatlas-small" data-part="every-years"></p>
+      </div>
+      <p data-part="history"></p>
+      <div class="fluxatlas-section fluxatlas-history" data-part="history-chart"></div>
+      <button type="button" data-action="history-csv" hidden>Save this history (CSV)</button>
+      <div data-part="follow" hidden>
+        <button type="button" data-action="follow">Follow a bank</button>
+        <p class="fluxatlas-small">Measures every 10 m. Click along the middle of the bank, then press Enter.</p>
+        <p data-part="stretch"></p>
+        <p class="fluxatlas-small" data-part="stretch-notes"></p>
+        <div class="fluxatlas-section" data-part="stretch-chart"></div>
+        <button type="button" data-action="stretch-csv" hidden>Save the places (CSV)</button>
+      </div>
+      <p class="fluxatlas-small" data-part="ranges"></p>
       <button type="button" data-action="report">Make a report</button>
       <p class="fluxatlas-small" data-part="report-needs">Measure a volume or an edge first.</p>
       <button type="button" data-action="save">Save project</button>
-      <p class="fluxatlas-small">Saves one small file on this computer. It holds the site's position, the
-        ground on both dates and the results, but not the scan files. Share it only with people who may see
-        the site.</p>
+      <p class="fluxatlas-small" data-part="save-note"></p>
     </section>
 
     <section data-part="three" hidden>
@@ -202,6 +255,11 @@ export function areaM2(corners) {
   return Math.abs(twice * x * y) / 2;
 }
 
+const SAVE_SCAN = "Saves one small file on this computer. It holds the site's position, the ground on both dates and the results, " +
+  "but not the scan files. Share it only with people who may see the site.";
+const SAVE_SURVEYS = "Saves one file on this computer, of a few MB. It holds the ground in both years and everything measured here. " +
+  "Anyone can open it in FluxAtlas, and it still works if the agency moves its files.";
+const aboutSurvey = (survey) => Object.fromEntries(["label", "year", "credit", "height_reference"].map((name) => [name, String(survey[name] ?? "")]));
 const signed = (value, digits = 3) => (value >= 0 ? "+" : "") + value.toFixed(digits);
 
 // Sends commands to worker.js, one at a time, and passes on its progress.
@@ -262,8 +320,11 @@ export function render(container, app) {
   const areaDrawer = new Drawer(site, "volume", { colour: "#7c3aed", fill: 0, single: true, onChange: () => measured(areaDrawer) });
   const lineDrawer = new Drawer(site, "line", { colour: "#7c3aed", line: true, onChange: () => measured(lineDrawer) });
   const sliceDrawer = new Drawer(site, "slice", { colour: "#0f766e", line: true, onChange: () => sliced() });
-  const measurers = [areaDrawer, lineDrawer, sliceDrawer];
+  const bankDrawer = new Drawer(site, "bank", { colour: "#7c3aed", path: true, single: true, onChange: () => followed() });
+  const foundDrawer = new Drawer(site, "found", { colour: "#7c3aed", path: true, onChange: () => {} }); // only shows marks
+  const measurers = [areaDrawer, lineDrawer, sliceDrawer, bankDrawer, foundDrawer];
   let shore; // made once the maps are up
+  let pair;
   const state = { busy: false, scan: null, baseline: null, sources: [], measured: new Map(), results: {}, saved: null, checked: null, pictures: {} };
 
   const helper = new Helper(({ progress, stage }) => {
@@ -284,6 +345,8 @@ export function render(container, app) {
       if (name !== "change") layer.style.backgroundImage = `url("${url}")`;
       layer.dataset.layer = name;
       layer.style.opacity = opacity;
+      if (name === "later") input("fade").value = 100 * opacity; // the Layers panel can change it too
+      if (name === "change") input("colours").checked = opacity > 0;
       return layer;
     }));
   }
@@ -342,6 +405,10 @@ export function render(container, app) {
   watched?.on("moveend", listPhotos);
   listPhotos();
   shore = new ShorePanel(app, site, container, { step, changed: refresh });
+  pair = new SurveyPair(app, container, { step, compared: showPair, begin: () => {
+    forgetScan();
+    for (const name of ["scan", "project"]) input(name).value = "";
+  } });
 
   // What is still missing before the scan can be aligned, or "".
   function needed() {
@@ -370,6 +437,7 @@ export function render(container, app) {
     button("clear").disabled = state.busy || measuring || (!count && !drawing);
     button("structures").disabled = state.busy || !state.scan;
     button("align").disabled = state.busy || drawing || measuring || needed() !== "";
+    pair?.refresh(state.busy || drawing || measuring);
     shore?.refresh(state.busy || drawing || measurers.some(({ corners }) => corners));
     part("needed").textContent = needed();
     part("first-day").hidden = !state.baseline?.relative_only;
@@ -381,11 +449,18 @@ export function render(container, app) {
     button("slice3d").disabled = others(sliceDrawer) || !phones;
     button("slice3d").textContent = sliceDrawer.corners ? "Cancel" : "Draw a line for a true cross-section";
     button("volume").disabled = others(areaDrawer);
-    const something = Boolean(state.results.volume || (state.results.retreat && !state.results.retreat.no_edge));
+    button("follow").disabled = others(bankDrawer);
+    button("follow").textContent = bankDrawer.corners ? "Finish the line" : "Follow a bank";
+    const something = Boolean(state.results.volume || state.results.stretch || state.results.moved || (state.results.retreat && !state.results.retreat.no_edge));
     button("report").disabled = state.busy || drawing || measuring || !something;
     part("report-needs").hidden = something;
+    part("report-needs").textContent = `${state.surveys ? "Find banks that moved, or measure" : "Measure"} a volume or an edge first.`;
     button("save").disabled = state.busy || drawing || measuring;
+    for (const one of container.querySelectorAll("[data-start]")) one.disabled = drawing || measuring; // finish the shape first
     button("retreat").disabled = others(lineDrawer);
+    button("every").disabled = measuring || others();
+    button("find-moved").disabled = measuring || others();
+    for (const one of part("moved-list").querySelectorAll("button")) one.disabled = measuring || others();
     button("volume").textContent = areaDrawer.corners ? "Finish this area" : "Outline an area for volume";
     button("retreat").textContent = lineDrawer.corners ? "Cancel" : "Draw a line across an edge";
     button("draw").textContent = drawing ? "Finish this area" : "Draw an area";
@@ -424,17 +499,29 @@ export function render(container, app) {
     }
   }
 
+  // Shows the steps for what someone has. Results stay with the choice they belong to, and come back with it.
+  function showSteps(kind) {
+    container.querySelector(".fluxatlas").dataset.shows = kind;
+    for (const one of container.querySelectorAll("[data-start]")) one.setAttribute("aria-pressed", String(one.dataset.start === kind));
+    if (kind === "shore") part("maps").open = true; // edges are traced on its photos
+  }
+  for (const one of container.querySelectorAll("[data-start]")) one.addEventListener("click", () => showSteps(one.dataset.start));
+  showSteps("scan");
+
   function forgetResult() {
     part("result").hidden = true;
     part("measure").hidden = part("three").hidden = true;
     state.three = null;
-    for (const name of ["volume", "volume-notes", "retreat", "retreat-notes", "section", "three-result", "slice-info", "slice"]) part(name).replaceChildren();
+    for (const name of ["volume", "volume-notes", "retreat", "retreat-notes", "section", "three-result", "slice-info", "slice", "stretch", "stretch-notes", "stretch-chart"]) part(name).replaceChildren();
+    forgetHistory();
+    for (const name of ["moved", "moved-list"]) part(name).replaceChildren();
+    part("moved-care").hidden = button("moved-csv").hidden = true;
     state.measured.clear();
     state.results = {};
     state.checked = null;
     part("project-info").textContent = "";
     for (const measurer of measurers) measurer.remove();
-    site.hide("change");
+    for (const name of ["later", "change"]) site.hide(name);
   }
 
   // Called whenever a measuring shape changes. Measures each finished shape once.
@@ -445,9 +532,99 @@ export function render(container, app) {
     state.measured.set(measurer, shape);
     const kind = measurer === areaDrawer ? "volume" : "retreat";
     delete state.results[kind];
+    if (kind === "retreat") forgetHistory();
     const keep = (show) => (result) => { state.results[kind] = result; show(result); };
     if (kind === "volume") step("volume", "Measuring the volume", { area: shape }, keep(showVolume));
-    else step("retreat", "Measuring along the line", { line: shape }, keep(showRetreat));
+    else step("retreat", "Measuring along the line", { line: shape }, keep(showRetreat)).then(showDays);
+  }
+
+  function showMoved(result) {
+    state.results.moved = result;
+    part("moved").textContent = movedWords(result);
+    part("moved-care").hidden = button("moved-csv").hidden = !result.banks.length;
+    foundDrawer.marks = result.banks.flatMap(({ lines, moved_m }) => lines.map((line, i) =>
+      ({ ...middleOf(line), colour: stretchColour({ mean_m: moved_m[i], range_m: 0 }) })));
+    foundDrawer.draw();
+    part("moved-list").replaceChildren(...result.banks.map((bank) => {
+      const item = document.createElement("li");
+      const choose = document.createElement("button");
+      choose.type = "button";
+      choose.textContent = bankWords(bank);
+      choose.addEventListener("click", () => {
+        const [lngs, lats] = [0, 1].map((axis) => bank.lines.flat().map((point) => point[axis]));
+        app.getMap().fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: 60, maxZoom: 18.5, duration: 800 });
+        // Measures across the place that moved most, as if the line had been drawn there.
+        lineDrawer.shapes = [bank.lines[bank.moved_m.indexOf(bank.most_m)]];
+        lineDrawer.draw();
+      });
+      item.append(choose);
+      return item;
+    }));
+  }
+
+  // The bank that was just measured, in the surveys of all the other years.
+  function forgetHistory() {
+    delete state.results.history;
+    for (const name of ["history", "history-chart"]) part(name).replaceChildren();
+    part("every").hidden = button("history-csv").hidden = true;
+  }
+
+  function offerHistory() {
+    const { sources } = pair.others();
+    part("every").hidden = sources.length < 2;
+    part("every-years").textContent = `Compares ${state.surveys.earlier.year} with ${sources.length} other surveys, one after another. That can take a minute.`;
+  }
+
+  function showHistory() {
+    const [line] = lineDrawer.shapes;
+    const { earlier } = state.surveys;
+    step("bankHistory", "Measuring the bank in every survey", { line, ...pair.others() }, (found) => showYears({ first: earlier, ...found }));
+  }
+
+  // The edge on the line, in all scans of the site that were opened together.
+  function showDays() {
+    const [line] = lineDrawer.shapes;
+    if (!state.site || !line || !state.results.retreat) return undefined;
+    return step("siteHistory", "Measuring the edge on every day", { line }, (found) =>
+      showYears({ first: siteBaseline(state.saved), scans: true, ...found }));
+  }
+
+  function showYears(history) {
+    state.results.history = history;
+    part("history").textContent = historyWords(history);
+    drawHistory(part("history-chart"), history);
+    button("history-csv").hidden = false;
+  }
+
+  // Each measuring line is 35 m long. The part around the bank is enough to see.
+  function middleOf([start, end]) {
+    const along = (share) => [0, 1].map((i) => start[i] + share * (end[i] - start[i]));
+    return { from: along(0.4), to: along(0.75) };
+  }
+
+  function followed() {
+    refresh();
+    const [path] = bankDrawer.shapes;
+    if (!path || bankDrawer.corners || state.measured.get(bankDrawer) === path) return;
+    state.measured.set(bankDrawer, path);
+    delete state.results.stretch;
+    bankDrawer.marks = [];
+    bankDrawer.draw();
+    for (const name of ["stretch", "stretch-notes", "stretch-chart"]) part(name).replaceChildren();
+    button("stretch-csv").hidden = true;
+    step("followBank", "Measuring along the bank", { path }, showStretch);
+  }
+
+  function showStretch(result) {
+    state.results.stretch = result;
+    const { headline, detail, more } = stretchWords(result);
+    part("stretch").textContent = `${headline}.`;
+    part("stretch-notes").textContent = `${detail}${rateWords(result.whole, state.surveys)} ${more}`;
+    drawStretch(part("stretch-chart"), result);
+    button("stretch-csv").hidden = false;
+    bankDrawer.marks = result.places.flatMap((place, i) => (place
+      ? [{ ...middleOf(result.lines[i]), colour: stretchColour(place) }] : []));
+    bankDrawer.draw();
   }
 
   function compare3d() {
@@ -482,25 +659,40 @@ export function render(container, app) {
       (steep > 0.2 ? ` ${(100 * steep).toFixed(0)}% is steeper than 45°, where volume is less certain.` : "");
   }
 
+  // Opens a comparison of two public surveys in the same place as a scan's result.
+  function showPair(chosen, result) {
+    state.surveys = chosen;
+    state.pictures.baseline = result.baseline_picture;
+    site.show("baseline", `Ground in ${chosen.earlier.year}`, result.baseline_picture);
+    showResult(result);
+    part("measure").scrollIntoView();
+  }
+
   function showRetreat(result) {
-    drawSection(part("section"), result.section);
+    drawSection(part("section"), result.section, state.surveys ? [state.surveys.earlier.year, state.surveys.later.year] : undefined);
     if (result.no_edge) {
       part("retreat").textContent = `Retreat not measured. ${result.no_edge}`;
       part("retreat-notes").textContent = "";
       return;
     }
     const { mean_m, range_m, least_m, most_m, profiles, missed } = result;
+    const thing = state.surveys ? "bank" : "edge";
     part("retreat").textContent = Math.abs(mean_m) <= range_m
-      ? `No clear movement of the edge: ${signed(mean_m, 2)} ± ${range_m.toFixed(2)} m.`
-      : `The edge moved ${mean_m > 0 ? "back" : "forward"} ${Math.abs(mean_m).toFixed(2)} ± ${range_m.toFixed(2)} m.`;
-    part("retreat-notes").textContent = `Average of ${profiles} profiles over 10 m of edge, from ` +
+      ? `No clear movement of the ${thing}: ${signed(mean_m, 2)} ± ${range_m.toFixed(2)} m.`
+      : `The ${thing} moved ${mean_m > 0 ? "back" : "forward"} ${Math.abs(mean_m).toFixed(2)} ± ${range_m.toFixed(2)} m.`;
+    part("retreat-notes").textContent = (state.surveys ? `Measured half way up its face.${rateWords(result, state.surveys)} ` : "") +
+      `Average of ${profiles} profiles over 10 m of ${thing}, from ` +
       `${signed(least_m, 2)} to ${signed(most_m, 2)} m. Positive is back toward the start of the line.` +
-      (missed ? ` The edge was not found on ${missed} more.` : "");
+      (missed ? ` The ${thing} was not found on ${missed} more.` : "");
+    if (state.surveys) offerHistory();
   }
 
   function forgetBaseline() {
-    state.baseline = state.saved = state.sourcesSaved = null;
+    pair.forget();
+    state.baseline = state.saved = state.sourcesSaved = state.surveys = null;
+    state.site = false;
     part("baseline-info").textContent = "";
+    part("first-twice").hidden = true;
     site.hide("baseline");
     forgetResult();
   }
@@ -513,12 +705,18 @@ export function render(container, app) {
     drawer.reset();
     site.hide("scan");
     part("scan-info").textContent = "";
+    part("scan-twice").hidden = true;
     part("sources").hidden = true;
     part("structures").textContent = "";
     if (state.streetsForScan) setMap("streets", false);
     state.streetsForScan = false;
     input("whole").checked = false;
     for (const name of ["survey", "first", "scan-date", "first-date"]) input(name).value = "";
+  }
+
+  function warnTwice(name, words, more = "") {
+    part(name).textContent = words ? words + more : "";
+    part(name).hidden = !words;
   }
 
   function useBaseline(command, stage, details, name) {
@@ -530,6 +728,7 @@ export function render(container, app) {
       part("baseline-info").textContent =
         `${name}: ${Number(result.cell_m.toFixed(3))} m cells. Height reference: ${result.height_reference}.` +
         (/not stated|unknown/.test(result.height_reference) ? " Heights are only used to compare the two dates." : "");
+      warnTwice("first-twice", result.twice);
     });
   }
 
@@ -538,11 +737,13 @@ export function render(container, app) {
     if (!file) return;
     forgetScan();
     input("project").value = "";
+    showSteps("scan");
     input("scan-date").value = dateFromName(file.name);
     step("loadScan", "Reading the scan", { file }, (result) => {
       state.scan = result;
       site.show("scan", "Scan, as uploaded", result.picture);
       site.zoomTo(result.bounds);
+      warnTwice("scan-twice", result.twice, " It is orange on the map. If you can, scan again in one slow pass, without going back over the same ground.");
       part("scan-info").textContent = `${(result.points / 1e6).toFixed(1)} million points, ` +
         `${result.width_m.toFixed(0)} × ${result.height_m.toFixed(0)} m, about ${result.area_m2.toFixed(0)} m² of ground.` +
         (result.area_m2 < GOOD_SCAN_M2 ? ` We suggest ${GOOD_SCAN_M2} m² or more. A smaller scan is refused more often.` : "") +
@@ -679,6 +880,17 @@ export function render(container, app) {
   button("draw").addEventListener("click", () => (drawer.corners ? drawer.finish() : drawer.start()));
   button("clear").addEventListener("click", () => drawer.reset());
   button("volume").addEventListener("click", () => (areaDrawer.corners ? areaDrawer.finish() : areaDrawer.start()));
+  button("find-moved").addEventListener("click", () => step("findMoved", "Looking at every bank", {}, showMoved));
+  button("moved-csv").addEventListener("click", () =>
+    download(`banks-${state.surveys.earlier.year}-to-${state.surveys.later.year}.csv`, movedCsv(state.results.moved.banks)));
+  button("every").addEventListener("click", showHistory);
+  button("history-csv").addEventListener("click", () =>
+    download(historyFile(state.results.history), historyCsv(state.results.history)));
+  button("follow").addEventListener("click", () => (bankDrawer.corners ? bankDrawer.finish() : bankDrawer.start()));
+  button("stretch-csv").addEventListener("click", () => {
+    const { earlier, later } = state.surveys;
+    download(`bank-${earlier.year}-to-${later.year}.csv`, stretchCsv(state.results.stretch));
+  });
   button("compare3d").addEventListener("click", compare3d);
   button("slice3d").addEventListener("click", () => (sliceDrawer.corners ? sliceDrawer.cancel() : sliceDrawer.start()));
   button("retreat").addEventListener("click", () => (lineDrawer.corners ? lineDrawer.cancel() : lineDrawer.start()));
@@ -703,7 +915,23 @@ export function render(container, app) {
     };
     for (const cell of container.querySelectorAll("[data-value]")) cell.textContent = values[cell.dataset.value];
     part("verdict").className = result.passed ? "fluxatlas-passed" : "fluxatlas-refused";
-    part("verdict").textContent = result.passed
+    const { surveys } = result;
+    part("turn").hidden = surveys;
+    for (const name of ["result", "measure", "three"]) part(name).dataset.for = surveys ? "surveys" : "scan";
+    part("measure-title").textContent = surveys ? "Measure change" : "5. Measure change";
+    showSteps(surveys ? "surveys" : "scan");
+    part("save-note").textContent = surveys ? SAVE_SURVEYS : SAVE_SCAN;
+    part("water-warning").hidden = part("follow").hidden = part("find").hidden = !surveys;
+    button("stretch-csv").hidden = true;
+    part("sideways").textContent = surveys ? "How much this differs from place to place" : "Likely sideways error at the edge";
+    part("left-out").textContent = surveys ? "Difference between two halves of the area" : "Misfit on ground left out";
+    part("ranges").textContent = surveys
+      ? "Ranges are 95%, tested on made-up cliffs and on real inland banks that should not have moved. They do not include plants " +
+        "mistaken for ground, or even sinking of the whole area."
+      : "Ranges are 95%, tested on made-up banks only. They do not include errors in the baseline, plants, or even sinking of the whole scan.";
+    part("verdict").textContent = surveys
+      ? (result.passed ? "Passed. The two surveys agree on ground that did not change." : "Refused. These two surveys do not line up well enough to measure change.")
+      : result.passed
       ? "Passed. The scan fits its baseline."
       : "Refused. Do not measure change from this scan.";
     part("reasons").replaceChildren(...result.reasons.map((reason) => {
@@ -711,8 +939,10 @@ export function render(container, app) {
       item.textContent = reason;
       return item;
     }));
+    part("cautions").textContent = result.cautions.join(" ");
+    part("cautions").hidden = !result.passed || !result.cautions.length;
     part("relative").hidden = !result.relative_only;
-    part("help").hidden = result.passed;
+    part("help").hidden = result.passed || surveys;
     if (!result.passed) part("help").querySelector("a").href = refusalEmail(result);
     part("result").hidden = false;
     if (!result.passed) return;
@@ -722,15 +952,26 @@ export function render(container, app) {
       setMap("water", false);
       part("map-note").textContent = "Water change is off, because its colours could be mistaken for height change.";
     }
+    const [from, to, title] = surveys
+      ? [state.surveys.earlier.year, state.surveys.later.year, `Ground in ${state.surveys.later.year}`]
+      : ["Baseline", "Scan", "Scan, lined up"];
+    state.laterTitle = title;
+    site.show("later", title, result.later_picture, 0);
+    part("fade-from").textContent = from;
+    part("fade-to").textContent = to;
+    input("fade").setAttribute("aria-label", `Fade the ground from ${from} to ${to}`);
     site.show("change", "Height change", result.picture, CHANGE_OPACITY);
     drawRamp();
     part("loss").textContent = `${result.change_scale_m} m lost`;
     part("gain").textContent = `${result.change_scale_m} m gained`;
-    part("measure").hidden = part("three").hidden = false;
+    part("measure").hidden = false;
+    part("three").hidden = surveys;
   }
 
-  const shapesNow = () => ({ volume: areaDrawer.shapes[0], retreat: lineDrawer.shapes[0] });
-  const about = () => (state.saved ? { ...state.saved } : {
+  const shapesNow = () => ({ volume: areaDrawer.shapes[0], retreat: lineDrawer.shapes[0], stretch: bankDrawer.shapes[0] });
+  const about = () => (state.saved ? { ...state.saved } : state.surveys ? {
+    scan_date: state.surveys.later.year, baseline_name: surveyName(state.surveys.earlier), baseline_date: state.surveys.earlier.year,
+  } : {
     scan_date: input("scan-date").value, baseline_name: state.baseline.name,
     baseline_date: state.baseline.relative_only ? input("first-date").value : "",
   });
@@ -739,7 +980,7 @@ export function render(container, app) {
     const { scan_date, baseline_name, baseline_date } = about();
     const chosen = ["scan", "survey", "first"].flatMap((name) => [...input(name).files].map((file) =>
       ({ role: name === "scan" ? "scan" : "baseline", name: file.name })));
-    openReport({ day: scan_date, baseline: baseline_name, baselineDay: baseline_date, checked: state.checked,
+    openReport({ day: scan_date, baseline: baseline_name, baselineDay: baseline_date, checked: state.checked, surveys: state.surveys,
       results: { ...state.results }, shapes: shapesNow(), pictures: { ...state.pictures }, sources: state.sourcesSaved ?? chosen });
   });
 
@@ -748,29 +989,48 @@ export function render(container, app) {
     const details = about();
     details.measurements = Object.entries(state.results).map(([kind, { section, ...result }]) =>
       ({ kind, shape: shapes[kind], result }));
+    if (state.surveys) details.surveys = { earlier: aboutSurvey(state.surveys.earlier), later: aboutSurvey(state.surveys.later) };
+    const name = state.surveys ? `surveys-${details.baseline_date}-to-${details.scan_date}` : `scan-${details.scan_date}`;
     step("save", "Saving", { details }, ({ file }) => {
-      download(`scan-${details.scan_date}.fluxatlas`, file);
+      download(`${name}.fluxatlas`, file);
       part("status").textContent = `Saved (${(file.length / 1e6).toFixed(1)} MB). Look in your downloads.`;
     });
   });
 
+  input("fade").addEventListener("input", ({ target }) => {
+    if (site.has("scan")) app.setLayerVisibility("fluxatlas-scan", false); // as uploaded, it lies on top and out of place
+    site.fade("later", state.laterTitle, Number(target.value) / 100);
+  });
+  input("colours").addEventListener("change", ({ target }) => app.setLayerVisibility("fluxatlas-change", target.checked));
+
   input("project").addEventListener("change", ({ target }) => {
-    const [file] = target.files;
-    if (!file) return;
+    const files = [...target.files];
+    if (!files.length) return;
     forgetScan();
     input("scan").value = "";
-    step("open", "Opening the project", { file }, (result) => {
-      const { scan_date, baseline_name, baseline_date } = result;
+    step("open", files.length > 1 ? "Opening the projects" : "Opening the project", { files }, (result) => {
+      const { scan_date, baseline_name, baseline_date, about_surveys: surveys, dates } = result;
+      state.site = Boolean(dates);
+      if (surveys.later) state.surveys = surveys;
       state.saved = { scan_date, baseline_name, baseline_date };
       state.sourcesSaved = result.sources;
       state.pictures.baseline = result.baseline_picture;
-      site.show("baseline", "Baseline", result.baseline_picture);
+      site.show("baseline", state.surveys ? `Ground in ${surveys.earlier.year}` : "Baseline", result.baseline_picture);
       showResult(result);
       site.zoomTo(result.bounds);
-      part("project-info").textContent = `Scan of ${scan_date}, compared with ${baseline_name}` +
-        `${baseline_date ? ` of ${baseline_date}` : ""}.`;
+      part("project-info").textContent = state.surveys
+        ? `Public surveys of ${surveys.earlier.year} and ${surveys.later.year}. ${[...new Set([surveys.earlier.credit, surveys.later.credit])].join(". ")}.`
+        : dates ? `${dates.length} scans of one site, from ${dates[0]} to ${scan_date}, all compared with ${baseline_name}. ` +
+          "The map shows the newest. Draw a line across the edge to see where it was on each day."
+        : `Scan of ${scan_date}, compared with ${baseline_name}${baseline_date ? ` of ${baseline_date}` : ""}.`;
+      const kinds = { volume: [areaDrawer, showVolume], retreat: [lineDrawer, showRetreat], stretch: [bankDrawer, showStretch],
+        history: [null, showYears], moved: [null, showMoved] };
       for (const { kind, shape, result: numbers } of result.measurements) {
-        const [measurer, show] = kind === "volume" ? [areaDrawer, showVolume] : [lineDrawer, showRetreat];
+        const [measurer, show] = kinds[kind];
+        if (!measurer) {
+          show(numbers);
+          continue;
+        }
         state.measured.set(measurer, shape); // already measured
         state.results[kind] = numbers;
         measurer.shapes = [shape];
@@ -793,7 +1053,11 @@ export function render(container, app) {
 
   async function receive({ origin, source, data }) {
     if (origin !== location.origin || source !== window.parent) return;
-    if (data?.fluxatlasView) return showView(data.fluxatlasView);
+    if (data?.fluxatlasView) {
+      showView(data.fluxatlasView);
+      if (data.surveys === true) findSurveys(data.fluxatlasView.center);
+      return;
+    }
     if (!Array.isArray(data?.fluxatlasFiles)) return;
     await compareFiles(data.fluxatlasFiles, data.compare3d === true);
     if (!state.scan) return;
@@ -810,8 +1074,19 @@ export function render(container, app) {
     for (const name of ["relief", "satellite", "water", "streets"]) setMap(name, name === "satellite" || name === "water");
   }
 
+  // Someone without a scan, sent from a place on the public page.
+  function findSurveys(center) {
+    if (!center || state.busy) return;
+    const map = app.getMap();
+    map?.jumpTo({ center, zoom: Math.max(map.getZoom(), 15) }); // close enough to see one bank
+    showSteps("surveys");
+    part("pair").scrollIntoView();
+    pair.find();
+  }
+
   async function compareFiles(files, in3d) {
-    if (files.length === 1) return choose(/\.fluxatlas$/i.test(files[0].name) ? "project" : "scan", files[0]);
+    if (files.every(({ name }) => /\.fluxatlas$/i.test(name))) return choose("project", ...files);
+    if (files.length === 1) return choose("scan", files[0]);
     // Two scans: the one from the earlier day is the baseline.
     const days = files.map(({ name }) => dateFromName(name));
     const [first, later] = days[0] && days[1] && days[0] > days[1] ? [files[1], files[0]] : files;

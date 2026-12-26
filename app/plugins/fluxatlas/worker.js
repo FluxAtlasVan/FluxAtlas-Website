@@ -3,9 +3,13 @@
 // Out: { id, progress, stage } while working, then { id, result } or { id, error }.
 // A result of { refused } means the step cannot be done, with the reason to show.
 import { loadPyodide } from "./pyodide/pyodide.mjs";
+import { perYear } from "./history.js";
 import { readImage } from "./image.js";
-import { searchTerrain } from "./providers.js";
-import { readTerrain } from "./terrain.js";
+import { nzPosition } from "./nz-lidar.js";
+import { GROUND, pieces, searchTerrain, withNeighbours } from "./providers.js";
+import { hasHeights, readTerrain } from "./terrain.js";
+import { searchUsCoast } from "./us-coast.js";
+import { once, usPosition } from "./us-lidar.js";
 
 const here = new URL(".", import.meta.url).href;
 let python;
@@ -54,7 +58,7 @@ function mount(folder, files) {
 
 // Swaps a picture's description for one holding a PNG the map can show.
 async function withPicture(result) {
-  for (const key of ["picture", "baseline_picture"]) {
+  for (const key of ["picture", "baseline_picture", "later_picture"]) {
     if (result[key]) result[key] = await drawn(result[key]);
   }
   return result;
@@ -75,6 +79,51 @@ let originals = {}; // role: [{ role, name, path }], for the record kept in a pr
 
 function remember(role, files) {
   originals[role] = files.map(([name, path]) => ({ role, name, ...(path && { path }) }));
+}
+
+// A place in a file's own coordinates, or null when the file cannot be used.
+const spotIn = ([longitude, latitude]) => (epsg) => {
+  const spot = call("place", epsg, longitude, latitude);
+  return Array.isArray(spot) ? spot : null;
+};
+
+// Whether a map service has any ground within 10 m of a place.
+async function groundAt(source, spot) {
+  const [east, north] = spot(source.grid.epsg);
+  const { heights } = await readTerrain(source, () => [east - 10, north - 10, east + 10, north + 10]);
+  return Boolean(heights?.some(Number.isFinite));
+}
+
+// Leaves out the surveys whose files are empty at the place. One that cannot be checked stays in.
+async function withHeights(sources, spot) {
+  const full = await Promise.all(sources.map(async ({ here }) =>
+    (await Promise.all(here.map((file) => hasHeights(file, spot).catch(() => true)))).some(Boolean)));
+  return sources.filter((_, i) => full[i]);
+}
+
+// Downloads the area from every file of each survey. Returns nothing, or { refused }.
+async function loadSurveys(surveys, bounds, report) {
+  const window = (epsg) => call("survey_window", epsg, bounds);
+  const files = Object.entries(surveys).flatMap(([which, { url, files: urls = [url], grid, height_reference }]) => {
+    if (!grid) return urls.map((one) => ({ which, url: one, height_reference }));
+    const area = window(grid.epsg);
+    return (area.refused ? [area] : pieces(area, grid)).map((piece) => ({ which, url, grid, height_reference, piece }));
+  });
+  let done = 0;
+  const parts = await Promise.all(files.map(async ({ piece, ...file }) => {
+    const part = await readTerrain(file, piece ? () => piece : window);
+    report(++done / (files.length + 1));
+    return { ...file, ...part };
+  }));
+  // One of several files may only touch the area.
+  const useful = parts.filter(({ refused }) => !refused);
+  for (const which of Object.keys(surveys)) {
+    if (!useful.some((part) => part.which === which)) return parts.find((part) => part.which === which);
+  }
+  for (const { which, heights, rows, columns, west, north, cell, epsg, height_reference } of useful) {
+    const answer = call("load_survey", which, heights, rows, columns, west, north, cell, epsg, height_reference);
+    if (answer.refused) return answer;
+  }
 }
 
 const commands = {
@@ -102,9 +151,29 @@ const commands = {
   },
   // Places in another coordinate system, as longitude and latitude.
   degrees: ({ epsg, places }) => call("to_degrees", epsg, places),
-  search: ({ bounds }) => searchTerrain(bounds),
+  async search({ bounds: [west, south, east, north] }) {
+    const place = [(west + east) / 2, (south + north) / 2];
+    const area = call("scan_area");
+    const [found, coast] = await Promise.all([
+      searchTerrain([west, south, east, north]),
+      searchUsCoast(place, (epsg) => call("survey_window", epsg, area), spotIn(place), GROUND),
+    ]);
+    // Several surveys may reach into one file's square in the US, New Zealand and Scotland, and many files are empty at the scan. Leave
+    // those out.
+    const spots = { USGS: usPosition(place), "Land Information New Zealand": nzPosition(place),
+      "Scottish Remote Sensing Portal": spotIn(place) };
+    const useful = await Promise.all(found.sources.map(({ provider, url, year }) =>
+      !spots[provider] || !year || hasHeights(url, spots[provider]).catch(() => true)));
+    const sources = [...once(found.sources.filter((_, i) => useful[i])), ...await withHeights(coast.sources, spotIn(place))];
+    return { sources, asked: [...found.asked, ...(coast.asked ? ["NOAA"] : [])], failed: [...found.failed, ...(coast.failed ? ["NOAA"] : [])] };
+  },
   // source is a File, or one of the sources that search returned.
-  async terrain({ source }) {
+  async terrain({ source }, report) {
+    if (source.files) { // one survey in several files, or in degrees
+      remember("baseline", source.files.map((url) => [url]));
+      call("new_surveys");
+      return (await loadSurveys({ later: source }, call("scan_area"), report)) ?? withPicture(call("use_survey"));
+    }
     if (source.url) remember("baseline", [[source.url]]);
     else remember("baseline", [[source.name, `${mount("survey", { "survey.tif": source })}/survey.tif`]]);
     const part = await readTerrain(source, (epsg) => call("terrain_window", epsg));
@@ -112,16 +181,59 @@ const commands = {
     return withPicture(call("use_terrain", part.heights, part.rows, part.columns, part.west, part.north,
       part.cell, part.epsg, source.height_reference ?? part.vertical ?? "not stated in the terrain file"));
   },
+  // Dated public surveys of the bare ground that really have heights at a place.
+  async surveys({ place, bounds }) {
+    const [longitude, latitude] = place;
+    const [found, coast] = await Promise.all([
+      searchTerrain([longitude - 0.001, latitude - 0.001, longitude + 0.001, latitude + 0.001]),
+      searchUsCoast(place, (epsg) => call("survey_window", epsg, bounds), spotIn(place), GROUND),
+    ]);
+    const dated = await Promise.all(found.sources.filter(({ url, year, label }) => url && year && label.includes(GROUND))
+      .map((source) => withNeighbours(source, place)));
+    dated.push(...coast.sources);
+    const full = await Promise.allSettled(dated.map(async ({ url, here: files = [url], grid }) => {
+      if (grid) return groundAt({ url, grid }, spotIn(place));
+      const answers = await Promise.all(files.map((file) => hasHeights(file, spotIn(place))));
+      return answers.some(Boolean);
+    }));
+    return { asked: [...found.asked, ...(coast.asked ? ["NOAA"] : [])], failed: found.failed,
+      sources: once(dated.filter((_, i) => full[i].value)),
+      incomplete: coast.failed || full.some(({ status }) => status === "rejected") };
+  },
+  async compareSurveys({ earlier, later, bounds }, report) {
+    originals = {};
+    call("new_surveys");
+    return (await loadSurveys({ earlier, later }, bounds, report)) ?? withPicture(call("compare_surveys", bounds));
+  },
+  // Where the bank on a line was in other surveys than the two that were compared. One that fails does not stop the rest.
+  async bankHistory({ line, sources, bounds }, report) {
+    const answers = [];
+    for (const source of sources) {
+      report(answers.length / sources.length);
+      call("new_surveys");
+      const problem = await loadSurveys({ later: source }, bounds, () => {}).catch((error) => ({ refused: `Could not be read. ${error.message}` }));
+      answers.push({ source, ...(problem ?? call("measure_another", line, bounds)) });
+    }
+    call("new_surveys");
+    const years = perYear(answers);
+    const measured = years.filter(({ refused }) => !refused).map(({ source, ...found }) => found);
+    return { years, ...call("clearest_step", measured) };
+  },
   align: ({ areas }, report) => withPicture(call("align", areas, report)),
   volume: ({ area }) => call("volume", area),
   retreat: ({ line }) => call("retreat", line),
+  findMoved: () => call("find_moved"),
+  followBank: ({ path }) => call("follow_bank", path),
   compare3d: (_, report) => call("compare_3d", report),
   slice3d: ({ line }) => call("slice_3d", line),
   example3d: () => call("example_3d"),
   save: ({ details }) => call("save", details, Object.values(originals).flat()),
-  async open({ file }) {
-    return withPicture(call("open", `${mount("project", { "a.fluxatlas": file })}/a.fluxatlas`));
+  async open({ files }) {
+    const folder = mount("project", Object.fromEntries(files.map((file, i) => [`${i}.fluxatlas`, file])));
+    const paths = files.map((_, i) => `${folder}/${i}.fluxatlas`);
+    return withPicture(paths.length > 1 ? call("open_site", paths) : call("open", paths[0]));
   },
+  siteHistory: ({ line }) => call("site_history", line),
 };
 
 let queue = Promise.resolve();

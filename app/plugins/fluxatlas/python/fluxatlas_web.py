@@ -3,6 +3,7 @@
 File formats and coordinate conversion live here so that fluxatlas_core stays free of them.
 """
 import re
+from dataclasses import replace
 
 import laspy
 import numpy as np
@@ -53,6 +54,23 @@ def terrain_crs(epsg) -> CRS:
     if not _in_metres(crs):
         raise FileError("The terrain must use a projected coordinate system in metres.")
     return crs
+
+
+# Versions of the North American datum. They sit centimetres to decimetres apart, by the same amount all over a site.
+# The comparison of two surveys measures such an offset on the ground and removes it, so there they count as one.
+SAME_DATUM = {"NAD83", "NAD83(NSRS2007)", "NAD83(2011)"}
+METRES_PER_DEGREE = 111_195
+
+
+def survey_crs(epsg) -> CRS:
+    """The horizontal system of a public survey, which may also be in degrees."""
+    crs = any_crs(epsg)
+    if not crs.is_geographic:
+        crs = terrain_crs(epsg)
+    if crs.geodetic_crs.name not in SAME_DATUM:
+        return crs
+    nad83 = CRS.from_epsg(4269)
+    return nad83 if crs.is_geographic else ProjectedCRS(crs.coordinate_operation, name=crs.name, geodetic_crs=nad83)
 
 
 def any_crs(epsg) -> CRS:
@@ -113,11 +131,41 @@ def terrain_surface(heights, west, north, cell, crs: CRS, height_reference, boun
     if stretch < 0.001 and abs(scale.meridian_convergence) < 5:
         return source
 
+    # Finer than the source, because resampling at the same size blurs the ground.
+    return _in_utm(source, crs, bounds, cell / 2)
+
+
+def survey_surface(heights, west, north, cell, crs: CRS, height_reference, bounds, to_cell) -> Surface:
+    """One of two surveys to compare. Always redrawn in UTM, so that both land on exactly the same grid."""
+    heights = np.asarray(heights, np.float32).copy()
+    heights[~np.isfinite(heights) | (np.abs(heights) > 9000)] = np.nan
+    if not np.isfinite(heights).any():
+        raise FileError("This survey has no heights here.")
+    # Heights are read between cell centres, so half a cell would be lost all around, and a gap would open where two files
+    # meet. One more row and column on each side, continuing the slope, closes it.
+    heights = np.pad(heights, 1, mode="reflect", reflect_type="odd")
+    west, north = west - cell, north + cell
+    rows, columns = heights.shape
+    frame = frame_near(crs, west + columns * cell / 2, north - rows * cell / 2)
+    source = Surface(heights, west - frame.origin_east, north - frame.origin_north, cell, frame, height_reference)
+    return _in_utm(source, crs, bounds, to_cell)
+
+
+def joined(tiles) -> Surface:
+    """One survey that came as several files. Where two overlap, the first counts."""
+    heights = tiles[0].heights
+    for tile in tiles[1:]:
+        heights = np.where(np.isfinite(heights), heights, tile.heights)
+    return replace(tiles[0], heights=heights)
+
+
+def _in_utm(source: Surface, crs: CRS, bounds, cell) -> Surface:
+    source_frame = source.frame
+    middle = (bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2
     utm = local_utm(crs.geodetic_crs, middle[0])
     to_utm = Transformer.from_crs(4326, utm, always_xy=True)
     corner_e, corner_n = to_utm.transform([bounds[0], bounds[0], bounds[2], bounds[2]],
                                           [bounds[1], bounds[3], bounds[1], bounds[3]])
-    cell /= 2  # finer than the source, because resampling at the same size blurs the ground
     left, top = np.floor(min(corner_e)), np.ceil(max(corner_n))
     across = int(np.ceil((max(corner_e) - left) / cell))
     down = int(np.ceil((top - min(corner_n)) / cell))
@@ -129,7 +177,7 @@ def terrain_surface(heights, west, north, cell, crs: CRS, height_reference, boun
         raise FileError("This terrain source has no data where the scan is.")
     frame = frame_near(utm, left + across * cell / 2, top - down * cell / 2)
     return Surface(sampled.reshape(down, across).astype(np.float32), left - frame.origin_east,
-                   top - frame.origin_north, cell, frame, height_reference)
+                   top - frame.origin_north, cell, frame, source.height_reference)
 
 
 def read_baseline(grid_path, header_path) -> Surface:

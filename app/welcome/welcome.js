@@ -74,7 +74,9 @@ function bringForward(kind) {
   return chosen;
 }
 
-const tell = (frame, message) => frame.ready.then(() => frame.contentWindow.postMessage(message, location.origin));
+// Keep the braces. Safari's engine drops a function whose last act is a call, and then says that the message came from the
+// workbench itself, which the workbench ignores.
+const tell = (frame, message) => frame.ready.then(() => { frame.contentWindow.postMessage(message, location.origin); });
 
 // Loads the visitor's workbench out of sight, at the place they are looking at. Returns a way to stop.
 // It cannot simply be hidden, because the map needs a size to start.
@@ -91,19 +93,20 @@ function endPreparing() {
 }
 const workbenchOpen = () => !$("#workbench").hidden && !$("#workbench").classList.contains("preparing");
 
-// more can hold: compare3d, survey (files), search (look for public terrain), and view (where the globe was).
+// more can hold: surveys (compare two public ones, with no file), compare3d, survey (files), search (look for public terrain), view (the place to
+// open at), and fromPage (view is not where the globe was).
 function openWorkbench(kind, files = [], more = {}) {
   cameFrom = document.activeElement;
   const frame = bringForward(kind);
   $("#workbench").classList.toggle("fading", Boolean(more.view)); // from the globe it fades in
   endPreparing();
   $("#workbench-title").textContent = titles[kind];
-  $("#close").textContent = more.view ? "← Back to the globe" : "← Back to the page";
+  $("#close").textContent = more.view && !more.fromPage ? "← Back to the globe" : "← Back to the page";
   $("#workbench").hidden = false;
   document.body.classList.add("locked");
   $("#close").focus();
   const { view = { center: null }, ...rest } = more;
-  if (kind === "own") tell(frame, { fluxatlasView: view });
+  if (kind === "own") tell(frame, { fluxatlasView: view, surveys: more.surveys === true });
   if (files.length) tell(frame, { fluxatlasFiles: files, ...rest });
 }
 
@@ -114,6 +117,9 @@ function closeWorkbench() {
 }
 
 $("#close").addEventListener("click", closeWorkbench);
+// A shore that public lidar shows moving back, 2008 to 2020. See docs/two-surveys.md.
+$("#try-surveys").addEventListener("click", () =>
+  openWorkbench("own", [], { surveys: true, fromPage: true, view: { center: [-63.2955, 46.4609], zoom: 16 } }));
 for (const button of document.querySelectorAll("[data-open]")) {
   button.addEventListener("click", () => openWorkbench(button.dataset.open));
 }
@@ -122,10 +128,10 @@ for (const button of document.querySelectorAll("[data-open]")) {
 
 function take(list) {
   const files = [...list];
-  const project = files.length === 1 && /\.fluxatlas$/i.test(files[0].name);
+  const project = files.length > 0 && files.every(({ name }) => /\.fluxatlas$/i.test(name));
   const scans = files.length > 0 && files.length <= 2 && files.every(({ name }) => /\.las$/i.test(name));
   $("#drop-message").textContent = project || scans ? ""
-    : "Please choose one or two .las files, or one .fluxatlas project.";
+    : "Please choose one or two .las files, or .fluxatlas projects of one site.";
   if (project || scans) openWorkbench("own", files);
 }
 

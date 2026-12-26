@@ -1,23 +1,28 @@
 // The "Shoreline history" part of the panel. It needs no scan. The calculations are in shorelines.js.
 import { Drawer } from "./map.js";
-import { photosAt } from "./photos.js";
+import { PHOTOS, photosAt } from "./photos.js";
 import { CLOSE, SATELLITE_SHORES, australianShores, byAge, pacificTile, shoreLayers, shoresAt } from "./satellite-shores.js";
-import { joinPoints, linesFile, movement, movementWords, readLines } from "./shorelines.js";
+import { joinPoints, linesFile, movement, movementWords, putBack, readLines } from "./shorelines.js";
 
 export const SHORE_PANEL = `
-    <section>
-      <details data-part="shore">
-      <summary><strong>Shoreline history</strong> <span class="fluxatlas-tag">Experimental</span></summary>
+    <section data-part="shore" data-for="shore">
+      <h3>Shoreline history <span class="fluxatlas-tag">Experimental</span></h3>
       <p>See and measure how a shore or cliff edge moved over years or decades. No scan is needed.</p>
       <label class="fluxatlas-inline"><input type="checkbox" name="shore-satellite"> Yearly shorelines from satellites</label>
       <p class="fluxatlas-small" data-part="shore-note"></p>
       <label>Open lines you have, such as a CoastSat result (.geojson)
         <input name="shore-lines" type="file" accept=".geojson,.json"></label>
-      <p>Or trace an edge: switch on an aerial photo above, zoom in, and follow the top of the bank.</p>
+      <p>Or trace an edge: switch on an aerial photo under Background maps, zoom in, and follow the top of the bank.</p>
       <label>Year of the photo <input name="shore-year" type="number" min="1850" max="2100" step="1"></label>
       <button type="button" data-action="shore-trace">Trace an edge</button>
       <p data-part="shore-message" role="status"></p>
       <ul data-part="shore-list"></ul>
+      <div data-part="shore-lineup" hidden>
+        <p>Old photos can be 10 m or more out of place, which looks like erosion. This compares roads, buildings and fields in the
+          photos you traced, and moves your lines to match the newest.</p>
+        <button type="button" data-action="shore-lineup">Line up the photos</button>
+        <div data-part="shore-lined" role="status"></div>
+      </div>
       <p class="fluxatlas-shore-key" data-part="shore-key" hidden><span>Oldest</span><i></i><span>Newest</span></p>
       <p>Then draw a line square to the shore. Click once on land and once out on the water:</p>
       <button type="button" data-action="shore-measure">Measure across the lines</button>
@@ -35,9 +40,21 @@ export const SHORE_PANEL = `
           them. Ask whoever looks after the place first.</p>
         <p>Nothing is sent from here. You choose what to share.</p>
       </details>
-      </details>
     </section>
 `;
+
+// What was found about one photo.
+export function shiftWords(label, { failed, refused, within, east, north }) {
+  if (failed) return `${label}: not lined up, because ${failed}. Its lines were not moved.`;
+  if (refused) {
+    return `${label}: not lined up, because ${refused}${within ? ` (${within.toFixed(0)} m)` : ""}. Its lines were not moved. ` +
+      `Do not trust a movement since this photo unless it is much larger than ${within ? `${within.toFixed(0)} m` : "10 to 20 m"}.`;
+  }
+  const way = [[north, "north", "south"], [east, "east", "west"]].filter(([value]) => Math.abs(value) >= 0.1)
+    .map(([value, one, other]) => `${Math.abs(value).toFixed(1)} m ${value > 0 ? one : other}`).join(" and ");
+  return `${label}: ${way ? `${way} of where it should be. Its lines were moved back` : "already in place"}. ` +
+    `Checked by holding back parts of the ground: right to within ${Math.max(1, within).toFixed(0)} m.`;
+}
 
 export class ShorePanel {
   // on.step runs something in the worker, like step() in panel.js. on.changed says that a drawing began or ended.
@@ -45,6 +62,7 @@ export class ShorePanel {
     Object.assign(this, { app, site, container, on });
     this.lines = []; // the client's own: { date, when, name, parts }. Replaced, never changed in place, so draw() can tell.
     this.australia = null;
+    this.shifts = {}; // by photo: how far it is out of place against the newest one traced, or why that is not known
     this.tracer = new Drawer(site, "trace", { colour: "#be185d", path: true, onChange: () => this.traced() });
     this.ruler = new Drawer(site, "across", { colour: "#111827", line: true, onChange: () => this.measure() });
     const { map } = this;
@@ -58,6 +76,7 @@ export class ShorePanel {
     this.button("shore-trace").addEventListener("click", () => (this.tracer.corners ? this.tracer.finish() : this.startTrace()));
     this.button("shore-measure").addEventListener("click", () => (this.ruler.corners ? this.ruler.cancel() : this.ruler.start()));
     this.button("shore-save").addEventListener("click", () => this.save());
+    this.button("shore-lineup").addEventListener("click", () => (this.liningUp ? this.stopLiningUp() : this.lineUp()));
     this.refresh(false);
     this.listSatellites();
   }
@@ -75,6 +94,7 @@ export class ShorePanel {
     this.button("shore-measure").disabled = busy || Boolean(this.tracer.corners);
     this.button("shore-save").disabled = busy || !this.lines.length;
     this.input("shore-lines").disabled = busy || this.drawing;
+    this.button("shore-lineup").disabled = busy || this.drawing;
     this.button("shore-trace").textContent = this.tracer.corners ? "Finish the line" : "Trace an edge";
     this.button("shore-measure").textContent = this.ruler.corners ? "Cancel" : "Measure across the lines";
   }
@@ -168,7 +188,7 @@ export class ShorePanel {
       const year = this.input("shore-year").value;
       const box = this.container.querySelector('[data-map="photos"]');
       const photo = box?.checked && photosAt(corners[0]).find(({ id }) => id === this.part("photo").value);
-      this.lines = [...this.lines, { date: year, when: Number(year) + 0.5, name: photo ? `traced on ${photo.label}` : "traced", parts: [corners] }];
+      this.lines = [...this.lines, { date: year, when: Number(year) + 0.5, name: photo ? `traced on ${photo.label}` : "traced", photo: photo?.id, parts: [corners] }];
       this.tracer.draw();
       this.changed();
       this.say("Traced. Change the year and the photo to trace another.");
@@ -176,7 +196,12 @@ export class ShorePanel {
     this.on.changed();
   }
 
+  // Runs whenever the client's lines change. A photo is then checked again, because the newest one may be another.
   changed() {
+    this.stopLiningUp();
+    this.shifts = {};
+    this.part("shore-lined").replaceChildren();
+    this.part("shore-lineup").hidden = this.photosTraced().length < 2;
     const names = [...new Set(this.lines.map(({ name, date }) => (name.startsWith("traced") ? `${date}, ${name}` : name)))];
     this.part("shore-list").replaceChildren(...names.map((name) => {
       const mine = (line) => (line.name.startsWith("traced") ? `${line.date}, ${line.name}` : line.name) === name;
@@ -194,9 +219,64 @@ export class ShorePanel {
 
   save() {
     const link = Object.assign(document.createElement("a"), { download: "shorelines.geojson",
-      href: URL.createObjectURL(new Blob([linesFile(this.lines)], { type: "application/geo+json" })) });
+      href: URL.createObjectURL(new Blob([linesFile(this.placed())], { type: "application/geo+json" })) });
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+  }
+
+  // Lining up the photos --------------------------------------------------------------------
+
+  // The photos that lines were traced on, newest first.
+  photosTraced() { return PHOTOS.filter(({ id }) => this.lines.some(({ photo }) => photo === id)); }
+
+  // The lines, with those of a photo that is out of place moved back.
+  placed() {
+    return this.lines.map((line) => (this.shifts[line.photo]?.within ? putBack(line, this.shifts[line.photo]) : line));
+  }
+
+  stopLiningUp() {
+    this.liningUp?.terminate();
+    this.liningUp = null;
+    this.button("shore-lineup").textContent = "Line up the photos";
+  }
+
+  async lineUp() {
+    const [newest, ...older] = this.photosTraced();
+    const corners = this.lines.filter(({ photo }) => photo).flatMap(({ parts }) => parts.flat());
+    const point = [0, 1].map((axis) => corners.reduce((sum, corner) => sum + corner[axis], 0) / corners.length);
+    const said = this.part("shore-lined");
+    const tell = (text) => said.append(Object.assign(document.createElement("p"), { textContent: text }));
+    said.replaceChildren();
+    this.shifts = {};
+    const worker = new Worker(new URL("photo-worker.js", import.meta.url), { type: "module" });
+    this.liningUp = worker;
+    this.button("shore-lineup").textContent = "Stop";
+    for (const [i, photo] of older.entries()) {
+      const wait = Object.assign(document.createElement("p"), { textContent: `Comparing photo ${i + 1} of ${older.length}. This takes about 10 seconds…` });
+      said.append(wait);
+      const found = await new Promise((resolve) => {
+        worker.onmessage = ({ data }) => resolve(data);
+        worker.onerror = () => resolve({ failed: "this browser could not compare them" });
+        worker.postMessage({ point, photos: [newest, photo] });
+      });
+      if (this.liningUp !== worker) return; // stopped, or the lines changed
+      wait.remove();
+      this.shifts[photo.id] = found;
+      tell(shiftWords(photo.label, found));
+    }
+    tell(`All compared with ${newest.label}, which may itself be out of place. That does not change how far the edge moved between photos. ` +
+      "Only your lines move. The photos stay where they were, so a moved line no longer sits on the edge you traced.");
+    this.stopLiningUp();
+    this.draw();
+    this.measure();
+  }
+
+  // How far the traced photos can still be from each other, or null if that was not measured for all of them.
+  apart() {
+    const found = this.photosTraced().slice(1).map(({ id }) => this.shifts[id]?.within);
+    if (!found.length || found.includes(undefined) || this.lines.some(({ photo }) => !photo)) return null;
+    const [first, second = 0] = found.sort((a, b) => b - a);
+    return Math.max(1, Math.hypot(first, second)); // a pixel is about 1 m
   }
 
   // Measuring -------------------------------------------------------------------------------
@@ -217,13 +297,14 @@ export class ShorePanel {
     result.replaceChildren();
     if (this.ruler.corners || !across) return;
     const here = this.covering();
-    const groups = [["Your lines", this.lines], [here && `Satellites, ${here.label}`, this.satelliteLines()]].filter(([name, lines]) => name && lines.length);
+    const mine = this.placed();
+    const groups = [["Your lines", mine], [here && `Satellites, ${here.label}`, this.satelliteLines()]].filter(([name, lines]) => name && lines.length);
     const add = (tag, text) => result.append(Object.assign(document.createElement(tag), { textContent: text }));
     if (!groups.length) add("p", "There are no lines to measure yet. Open, trace or switch on some first.");
     for (const [name, lines] of groups) {
       const found = movement(lines, across);
-      if (lines !== this.lines) result.dataset.satellite = JSON.stringify({ rate: found.rate, range: found.range }); // for the tests
-      if (here && lines !== this.lines && this.map.getZoom() < CLOSE) add("p", `${name}: zoom in further to measure these.`);
+      if (lines !== mine) result.dataset.satellite = JSON.stringify({ rate: found.rate, range: found.range }); // for the tests
+      if (here && lines !== mine && this.map.getZoom() < CLOSE) add("p", `${name}: zoom in further to measure these.`);
       else if (found.refused) add("p", `${name}: ${found.refused}`);
       else {
         add("p", `${name}. ${movementWords(found)}`);
@@ -234,8 +315,12 @@ export class ShorePanel {
     if (groups.length) {
       const note = document.createElement("p");
       note.className = "fluxatlas-small";
-      note.textContent = "The range covers only the scatter of the lines. It leaves out errors they share: photos can be metres out of place, " +
-        "and satellite shorelines also move with sand, storms and tide. We suggest treating less than about 10 m between two photos as unproven.";
+      const apart = this.apart();
+      note.textContent = "The range covers only the scatter of the lines. It leaves out errors they share. " +
+        (this.covering() ? "Satellite shorelines also move with sand, storms and tide. " : "") +
+        (apart ? `The photos were lined up to within about ${apart.toFixed(0)} m, so treat less than that between two photos as unproven. ` +
+          "How carefully the edge was traced comes on top of that."
+          : "Photos can be metres out of place. We suggest treating less than about 10 m between two photos as unproven, and more if they are from before 1980.");
       result.append(note);
     }
   }
@@ -308,18 +393,20 @@ export class ShorePanel {
 
     const ages = this.lines.map(({ when }) => when);
     const [first, last] = [Math.min(...ages), Math.max(...ages)];
-    const mine = { type: "FeatureCollection", features: this.lines.map(({ when, parts }) => ({ type: "Feature",
+    const mine = { type: "FeatureCollection", features: this.placed().map(({ when, parts }) => ({ type: "Feature",
       properties: { age: last > first ? (when - first) / (last - first) : 1 }, geometry: { type: "MultiLineString", coordinates: parts } })) };
     set("shore-mine", this.lines.length > 0 && { type: "geojson", data: mine },
       [{ id: "shore-mine-lines", type: "line", paint: { "line-color": byAge(["get", "age"]), "line-width": 2.5 } }]);
-    if (this.lines.length && this.shown !== this.lines) {
+    const now = JSON.stringify(mine);
+    if (this.lines.length && this.shown !== now) {
       map.getSource("shore-mine").setData(mine);
-      this.shown = this.lines;
+      this.shown = now;
     }
     this.part("shore-key").hidden = !here && this.lines.length < 2;
   }
 
   close() {
+    this.stopLiningUp();
     this.map?.off("moveend", this.moved);
     this.map?.off("styledata", this.redraw);
     this.tracer.remove();

@@ -149,6 +149,10 @@ dd small { font-size: 0.62em; font-weight: 500; color: var(--soft); letter-spaci
 .drop .promise, .drop .promise span { max-width: 440px; }
 .drop .promise span { font-size: 15px; }
 
+.no-scan { margin-top: 24px; }
+#yours .no-scan h3 { margin: 0 0 6px; }
+.no-scan p { margin: 0 0 12px; max-width: 62ch; }
+.no-scan em { font-style: normal; white-space: nowrap; }
 .tips-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; margin-top: 20px; }
 #yours .tips-head h3 { margin: 0; }
 .ask { margin-top: 18px; color: var(--soft); }
@@ -192,7 +196,7 @@ table { width: 100%; border-collapse: collapse; }
 .card ul { list-style: none; padding: 0; }
 .card label { display: flex; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
 .card input { flex: none; width: 20px; height: 20px; margin-top: 3px; }
-.card nav { display: flex; gap: 12px; margin-bottom: 24px; }
+.card nav { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
 @media print { .card nav { display: none; } .card { padding: 0; max-width: none; } body { font-size: 11pt; background: #fff; } .card label { padding: 4px 0; } .card h2 { margin: 12px 0 4px; } }
 
 #yours { padding-top: 14vh; }

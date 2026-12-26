@@ -145,6 +145,11 @@ class Pose:
             [0.0, 0.0, 0.0, 1.0],
         ])
 
+    def about(self, east, north):
+        """The same move, with its shift given at another point. A turn moves each point by a different amount."""
+        there = self.apply(np.array([[east, north, 0.0]]))[0]
+        return Pose(float(there[0] - east), float(there[1] - north), self.d_up, self.yaw_deg, float(east), float(north))
+
     def apply(self, points: np.ndarray) -> np.ndarray:
         m = self.matrix()
         return points @ m[:3, :3].T + m[:3, 3]

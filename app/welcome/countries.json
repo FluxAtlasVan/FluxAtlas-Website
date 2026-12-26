@@ -38,7 +38,7 @@
   {"name": "Cabo Verde", "kind": "none", "drone": 0},
   {"name": "Cambodia", "kind": "none", "drone": 15},
   {"name": "Cameroon", "kind": "none", "drone": 9},
-  {"name": "Canada", "kind": "open", "metres": 1, "about": "1 m where surveyed, many surveys with dates.", "link": "https://open.canada.ca/data/en/dataset/0fe65119-e96e-4a57-8bfe-9d9245fba06b", "inside": ["Lidar to compare with", "Aerial photos (New Brunswick)"], "drone": 345},
+  {"name": "Canada", "kind": "open", "metres": 1, "about": "1 m where surveyed, many surveys with dates.", "link": "https://open.canada.ca/data/en/dataset/0fe65119-e96e-4a57-8bfe-9d9245fba06b", "inside": ["Lidar to compare with", "Aerial photos (New Brunswick)", "Old aerial photos (Vancouver area, Victoria, Halifax, Ottawa River, Markham, Regina)"], "drone": 345},
   {"name": "Cayman Islands", "kind": "none", "drone": 0},
   {"name": "Central African Republic", "kind": "none", "drone": 0},
   {"name": "Chad", "kind": "none", "drone": 3},

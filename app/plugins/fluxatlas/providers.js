@@ -6,8 +6,11 @@
 // map service that cuts out an area. {west} and so on in url are filled in by addressFor.
 import { OUTLINES, inside } from "./areas.js";
 import { knownHost } from "./hosts.js";
+import { searchNlLidar } from "./nl-lidar.js";
+import { newZealandSheet, searchNzLidar } from "./nz-lidar.js";
+import { searchUsLidar } from "./us-lidar.js";
 
-const GROUND = "bare ground";
+export const GROUND = "bare ground";
 const SURFACE = "surface with plants and buildings";
 const MIXED = "Mosaic of surveys (mixed dates)";
 
@@ -22,7 +25,7 @@ function blurred([west, south, east, north]) {
 const middle = ([west, south, east, north]) => [(west + east) / 2, (south + north) / 2];
 
 async function ask(url, provider) {
-  // The US catalogue answers within a second or not at all, so a silent request is worth repeating.
+  // A silent catalogue often answers when it is asked again.
   for (let attempt = 1; ; attempt++) {
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(8000), redirect: "error" });
@@ -38,14 +41,25 @@ const getJson = async (url, provider) => (await ask(url, provider)).json();
 // Map services ------------------------------------------------------------------------------
 
 // The address that asks a service for an area, widened to whole cells so that nothing is resampled.
-// grid is { epsg, cell, offset }: cell edges lie at offset plus whole cells.
-export function addressFor({ url, grid: { cell, offset = 0 } }, [west, south, east, north]) {
+// grid is { epsg, cell, offset, most }: cell edges lie at offset plus whole cells. Some services send at most so many cells
+// each way.
+export function addressFor({ url, grid: { cell, offset = 0, most = Infinity } }, [west, south, east, north]) {
   const down = (v) => Math.floor((v - offset) / cell) * cell + offset;
   const up = (v) => Math.ceil((v - offset) / cell) * cell + offset;
   const edges = { west: down(west), south: down(south), east: up(east), north: up(north) };
   const size = { columns: Math.round((edges.east - edges.west) / cell), rows: Math.round((edges.north - edges.south) / cell) };
   const address = url.replaceAll(/\{(\w+)\}/g, (_, name) => edges[name] ?? size[name]);
-  return { address, cells: size.columns * size.rows };
+  return { address, cells: size.columns * size.rows, tooWide: Math.max(size.columns, size.rows) > most };
+}
+
+// An area as the pieces that such a service can send. They overlap a little, so that no seam is left.
+export function pieces([west, south, east, north], { cell, most = Infinity }) {
+  const cut = (low, high) => {
+    const count = Math.ceil((high - low) / ((most - 8) * cell)) || 1;
+    const step = (high - low) / count;
+    return Array.from({ length: count }, (_, i) => [low + i * step - (i ? 1 : 0), low + (i + 1) * step + (i < count - 1 ? 1 : 0)]);
+  };
+  return cut(south, north).flatMap(([low, high]) => cut(west, east).map(([left, right]) => [left, low, right, high]));
 }
 
 const coverage = (server, name, x = "x", y = "y") => `${server}?service=WCS&version=2.0.1&request=GetCoverage` +
@@ -81,15 +95,6 @@ async function searchCanada(bounds, provider) {
   });
 }
 
-async function searchUnitedStates(bounds, provider) {
-  const url = "https://tnmaccess.nationalmap.gov/api/v1/products?max=50&prodFormats=GeoTIFF" +
-    `&datasets=${encodeURIComponent("Digital Elevation Model (DEM) 1 meter")}&bbox=${blurred(bounds)}`;
-  const { items } = await getJson(url, provider);
-  // The catalogue gives a publication date. The survey year is usually only in the title.
-  return (items ?? []).map(({ title, downloadURL }) =>
-    ({ year: title.match(/(?:19|20)\d\d/)?.[0] ?? null, label: `${title} · ${GROUND}`, url: downloadURL }));
-}
-
 // The catalogues below list files about 1 km wide, so blurring finds neighbours too. Keep those at the scan.
 const covers = ([west, south, east, north], [x, y]) => x >= west && x <= east && y >= south && y <= north;
 
@@ -114,41 +119,18 @@ async function searchSwitzerland(bounds, provider) {
   });
 }
 
-// New Zealand Transverse Mercator, to about a metre: enough to name a map sheet.
-function newZealandGrid([longitude, latitude]) {
-  const [a, f] = [6378137, 1 / 298.257222101];
-  const e2 = 2 * f - f * f;
-  const phi = (latitude * Math.PI) / 180;
-  const nu = a / Math.sqrt(1 - e2 * Math.sin(phi) ** 2);
-  const t = Math.tan(phi) ** 2;
-  const c = (e2 / (1 - e2)) * Math.cos(phi) ** 2;
-  const w = (((longitude - 173) * Math.PI) / 180) * Math.cos(phi);
-  const m = a * ((1 - e2 / 4 - (3 * e2 ** 2) / 64) * phi - ((3 * e2) / 8 + (3 * e2 ** 2) / 32) * Math.sin(2 * phi)
-    + ((15 * e2 ** 2) / 256) * Math.sin(4 * phi));
-  return [1_600_000 + 0.9996 * nu * (w + ((1 - t + c) * w ** 3) / 6),
-    10_000_000 + 0.9996 * (m + nu * Math.tan(phi) * (w ** 2 / 2 + ((5 - t + 9 * c) * w ** 4) / 24))];
-}
-
-// The national files are named after the Topo50 map sheets, such as BQ31.
-export function newZealandSheet(point) {
-  const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // no I or O
-  const [east, north] = newZealandGrid(point);
-  const row = Math.floor((6_234_000 - north) / 36_000) + letters.indexOf("S"); // the top row is AS
-  const column = Math.floor((east - 988_000) / 24_000);
-  return `${letters[Math.floor(row / letters.length)]}${letters[row % letters.length]}${String(column).padStart(2, "0")}`;
-}
-
+// The dated surveys, and the national files that join them, named after the map sheets.
 async function searchNewZealand(bounds, provider) {
   const sheet = newZealandSheet(middle(bounds));
   const server = "https://nz-elevation.s3-ap-southeast-2.amazonaws.com/new-zealand/new-zealand";
-  const found = await Promise.all([["dem_1m", GROUND], ["dsm_1m", SURFACE]].map(async ([kind, meaning]) => {
+  const [dated, ...found] = await Promise.all([searchNzLidar(middle(bounds), GROUND), ...[["dem_1m", GROUND], ["dsm_1m", SURFACE]].map(async ([kind, meaning]) => {
     const folder = `${server}/${kind}/2193`;
     const response = await fetch(`${folder}/${sheet}.json`, { signal: AbortSignal.timeout(20_000), redirect: "error" });
     if (response.status === 404 || response.status === 403) return null; // no lidar on this sheet
     if (!response.ok) throw new Error(`${provider} answered with error ${response.status}`);
     return { year: null, label: `${MIXED} · ${meaning}`, url: `${folder}/${sheet}.tiff` };
-  }));
-  return found.filter(Boolean);
+  })]);
+  return [...dated, ...found.filter(Boolean)];
 }
 
 // Ordnance Survey's grid, to a few metres. The scan's own conversion is as rough: see docs/data-sources.md.
@@ -195,41 +177,74 @@ export function britishSquares(point) {
   return { ten, one, five: `${ten}${digit(north, 1000) < 5 ? "S" : "N"}${digit(east, 1000) < 5 ? "W" : "E"}` };
 }
 
-const SCOTLAND = [ // folder, name of the survey, its year if known, and the size of its files
+// The years come from the official record of each survey: see docs/two-surveys.md. The last year is the one that counts, as
+// for the other countries.
+const SCOTLAND = [ // folder, name of the survey, its year, and the size of its files
   ["coastal/coastal-2025-2026/KIND", "Coastal survey 2025 to 2026", "2025", "one"],
-  ["national-lidar-programme/KIND", "National lidar programme", null, "one"],
+  ["national-lidar-programme/KIND", "Scottish Land LiDAR Programme, flown from 2025", "2025", "one"],
   ["orkney-islands-council-23/KIND", "Orkney 2023", "2023", "one"],
   ["outer-hebrides/2019/KIND/25cm", "Outer Hebrides 2019, 25 cm", "2019", "one"],
   ["outer-hebrides/2019/KIND/50cm", "Outer Hebrides 2019, 50 cm", "2019", "one"],
-  ...[6, 5, 4, 3].map((phase) => [`phase-${phase}/KIND`, `Phase ${phase}`, null, "five"]),
-  ...[2, 1].map((phase) => [`phase-${phase}/KIND`, `Phase ${phase}`, null, "ten"]),
+  ["phase-6/KIND", "Phase 6, flown 2021 to 2022", "2022", "five"],
+  ["phase-5/KIND", "Phase 5, flown 2020 to 2021", "2021", "five"],
+  ["phase-4/KIND", "Phase 4, flown 2017 to 2019", "2019", "five"],
+  ["phase-3/KIND", "Phase 3, flown 2015 to 2016, or 2019 in a few places", "2016", "five"],
+  ["phase-2/KIND", "Phase 2, flown 2012 to 2014", "2014", "ten"],
+  ["phase-1/KIND", "Phase 1, flown 2011 to 2012", "2012", "ten"],
 ];
+const SCOTTISH_STORE = "https://srsp-open-data.s3.eu-west-2.amazonaws.com";
+
+// The address of the file of one square, or undefined. Its name ends differently in each survey, so the store is asked.
+async function scottishFile(folder, square, provider) {
+  const start = `lidar/${folder}/27700/gridded/${square}_`;
+  const list = await (await ask(`${SCOTTISH_STORE}/?list-type=2&max-keys=5&prefix=${encodeURIComponent(start)}`, provider)).text();
+  const file = list.match(/<Key>([^<&]+\.tif)<\/Key>/)?.[1];
+  return file && `${SCOTTISH_STORE}/${file}`;
+}
+
 async function searchScotland(bounds, provider) {
   const squares = britishSquares(middle(bounds));
-  const server = "https://srsp-open-data.s3.eu-west-2.amazonaws.com";
   const found = await Promise.all(SCOTLAND.flatMap(([folder, name, year, size]) =>
     [["dtm", GROUND], ["dsm", SURFACE]].map(async ([kind, meaning]) => {
-      const start = `lidar/${folder.replace("KIND", kind)}/27700/gridded/${squares[size]}_`;
-      const list = await (await ask(`${server}/?list-type=2&max-keys=5&prefix=${encodeURIComponent(start)}`, provider)).text();
-      const file = list.match(/<Key>([^<&]+\.tif)<\/Key>/)?.[1];
-      return file && { year, label: `${name} · ${meaning}`, url: `${server}/${file}` };
+      const inside = folder.replace("KIND", kind);
+      const url = await scottishFile(inside, squares[size], provider);
+      return url && { year, label: `${name} · ${meaning}`, url, squares: { folder: inside, size } };
     })));
   return found.filter(Boolean);
 }
 
+// The other squares that a square of 1 km around a place reaches into. The corners alone could skip the one next door.
+export function squaresAround([longitude, latitude], size) {
+  const up = 540 / 111_195; // half a kilometre, and a little more because the grid is turned
+  const across = up / Math.cos((latitude * Math.PI) / 180);
+  const names = [-1, 0, 1].flatMap((x) => [-1, 0, 1].map((y) => britishSquares([longitude + x * across, latitude + y * up])[size]));
+  return [...new Set(names)].filter((name) => name !== britishSquares([longitude, latitude])[size]);
+}
+
+// Comparing two surveys reads 1 km around a place, which reaches into the squares next door. Scottish files are 1 to 10 km
+// wide. A phone scan needs only the one it is in.
+export async function withNeighbours(source, [longitude, latitude]) {
+  if (!source.squares) return source;
+  const { folder, size } = source.squares;
+  const files = await Promise.all(squaresAround([longitude, latitude], size).map((name) => scottishFile(folder, name, source.provider)));
+  return { ...source, files: [source.url, ...files.filter(Boolean)], here: [source.url] };
+}
+
 // -------------------------------------------------------------------------------------------
 
-// where is the outline to check. credit is what the licence asks us to show.
+// where is the outline to check. dated means that many places have surveys of several years. credit is what the licence asks us to show.
 export const PROVIDERS = [
-  { name: "Natural Resources Canada", place: "Canada", where: "canada", heights: "CGVD2013", search: searchCanada,
+  { name: "Natural Resources Canada", place: "Canada", where: "canada", dated: true, heights: "CGVD2013", search: searchCanada,
     credit: "Contains information licensed under the Open Government Licence – Canada" },
-  { name: "USGS", place: "the United States", where: "unitedStates", heights: "NAVD88", search: searchUnitedStates,
+  { name: "USGS", place: "the United States", where: "unitedStates", heights: "NAVD88", search: (bounds) => searchUsLidar(middle(bounds), GROUND),
     credit: "U.S. Geological Survey, public domain" },
-  { name: "Scottish Remote Sensing Portal", place: "Scotland", where: "scotland", heights: "Ordnance Datum Newlyn", search: searchScotland,
+  { name: "Scottish Remote Sensing Portal", place: "Scotland", where: "scotland", dated: true, heights: "Ordnance Datum Newlyn", search: searchScotland,
     credit: "Crown copyright Scottish Government and others, Open Government Licence v3.0" },
   { name: "PDOK", place: "the Netherlands", where: "netherlands", heights: "NAP",
     search: layers([coverage(NETHERLANDS, "dtm_05m"), HALF, GROUND], [coverage(NETHERLANDS, "dsm_05m"), HALF, SURFACE]),
     credit: "Actueel Hoogtebestand Nederland (AHN), public domain" },
+  { name: "AHN", place: "the Netherlands", where: "netherlands", dated: true, heights: "NAP", search: (bounds) => searchNlLidar(middle(bounds), GROUND),
+    credit: "Actueel Hoogtebestand Nederland (AHN), CC BY 4.0, served by Ellipsis Drive" },
   { name: "Digitaal Vlaanderen", place: "Flanders", where: "flanders", heights: "TAW",
     search: layers(...[["DHMVII_DTM_1m", GROUND], ["DHMVII_DSM_1m", SURFACE]].map(([name, meaning]) =>
       [coverage(FLANDERS, name), { epsg: 31370, cell: 1 }, meaning])),
@@ -251,7 +266,7 @@ export const PROVIDERS = [
     credit: "Republic of Estonia Land and Spatial Development Board" },
   { name: "swisstopo", place: "Switzerland", where: "switzerland", heights: "LN02", search: searchSwitzerland,
     credit: "© swisstopo" },
-  { name: "Land Information New Zealand", place: "New Zealand", where: "newZealand", heights: "NZVD2016", search: searchNewZealand,
+  { name: "Land Information New Zealand", place: "New Zealand", where: "newZealand", dated: true, heights: "NZVD2016", search: searchNewZealand,
     credit: "Toitū Te Whenua Land Information New Zealand, CC BY 4.0" },
 ];
 
@@ -261,10 +276,11 @@ export const providersAt = (point) => PROVIDERS.filter(({ where }) => inside(OUT
 // that cover the place are contacted.
 export async function searchTerrain(bounds) {
   const near = providersAt(middle(bounds));
+  const countries = new Set(near.map(({ place }) => place)).size;
   const answers = await Promise.allSettled(near.map(({ name, search }) => search(bounds, name)));
   const sources = answers.flatMap(({ value = [] }, i) => value.map((source) => ({
     ...source, provider: near[i].name, credit: near[i].credit, height_reference: near[i].heights,
-    label: `${source.year ?? "–"} · ${near.length > 1 ? `${near[i].place} · ` : ""}${source.label}`,
+    label: `${source.year ?? "–"} · ${countries > 1 ? `${near[i].place} · ` : ""}${source.label}`,
   })));
   return {
     // A catalogue must not be able to send the browser somewhere else.

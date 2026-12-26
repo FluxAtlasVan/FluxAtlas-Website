@@ -16,6 +16,7 @@ import numpy as np
 from .align import FINE_CELL_M, AlignmentError, Sampler, _scan_cells
 from .check import PATCH_M, CheckedFit
 from .geometry import Scan, Surface, inside, points_of, surface_from_scan
+from .surveys import CheckedSurveys, Retreat, face_retreat
 
 # Standard errors are multiplied by this to give the 95% range. In theory it would be 2.07, but
 # in random trials (core/tests/trials.py, seeds 0-59) some kinds of baseline needed about 2.6.
@@ -32,16 +33,6 @@ class Volume:
     area_m2: float  # area that was measured
     covered: float  # measured share of the outlined area; the rest is NOT in the volume
     steep: float  # share of the measured area steeper than 45 degrees, where volume is less certain
-
-
-@dataclass(frozen=True)
-class Retreat:
-    mean_m: float  # positive means the edge moved back, toward the start of the line
-    range_m: float  # 95%: mean_m plus or minus this
-    least_m: float
-    most_m: float
-    profiles: int  # profiles where the edge was found on both dates
-    missed: int  # profiles where it was not
 
 
 @dataclass(frozen=True)
@@ -75,8 +66,12 @@ def prepare(scan: Scan, baseline: Surface, checked: CheckedFit) -> tuple[Surface
     bottom = int(np.clip((baseline.north - low[1]) // size + 1, top + 1, rows))
     around = Surface(baseline.heights[top:bottom, left:right], baseline.west + left * size,
                      baseline.north - top * size, size, baseline.frame, baseline.height_reference)
-    return tuple(replace(s, heights=np.round(s.heights.astype(float), 3).astype(np.float32))
-                 for s in (kept, around))
+    return in_millimetres(kept), in_millimetres(around)
+
+
+def in_millimetres(surface: Surface) -> Surface:
+    """Heights rounded to 1 mm, which is what a project file keeps."""
+    return replace(surface, heights=np.round(surface.heights.astype(float), 3).astype(np.float32))
 
 
 def _standard_error(value, repeats):
@@ -86,7 +81,10 @@ def _standard_error(value, repeats):
 class _Later:
     """The aligned scan as a surface, readable in baseline coordinates under any position."""
 
-    def __init__(self, scan: Surface, baseline: Surface):
+    def __init__(self, scan: Surface, baseline: Surface, checked: CheckedFit):
+        if isinstance(checked, CheckedSurveys):  # both dates are already equally smooth
+            self.sampler = Sampler(scan)
+            return
         # The same cell size as the baseline, so that both dates are equally smooth.
         cell = max(baseline.cell_size, 2 * scan.cell_size)  # so that a few empty cells leave no holes
         points = Scan(points_of(scan), scan.frame, scan.height_reference)
@@ -104,7 +102,7 @@ def change_map(scan: Surface, baseline: Surface, checked: CheckedFit) -> Surface
     rows, columns = baseline.heights.shape
     east = baseline.west + (np.arange(columns) + 0.5) * baseline.cell_size
     north = baseline.north - (np.arange(rows) + 0.5) * baseline.cell_size
-    after = _Later(scan, baseline).heights_at(*np.meshgrid(east, north), checked.fit.pose)
+    after = _Later(scan, baseline, checked).heights_at(*np.meshgrid(east, north), checked.fit.pose)
     change = (after - baseline.heights).astype(np.float32)
     if not np.isfinite(change).any():
         raise AlignmentError("The scan and the baseline share no ground to compare.")
@@ -157,7 +155,7 @@ def cross_section(scan: Surface, baseline: Surface, checked: CheckedFit, start, 
     _require_pass(checked)
     distance, east, north = _line(start, end, step_m)
     return Section(distance, Sampler(baseline).heights_at(east, north),
-                   _Later(scan, baseline).heights_at(east, north, checked.fit.pose))
+                   _Later(scan, baseline, checked).heights_at(east, north, checked.fit.pose))
 
 
 def _line(start, end, step_m):
@@ -195,35 +193,48 @@ def edge_retreat(scan: Surface, baseline: Surface, checked: CheckedFit, start, e
     The line runs from firm ground (start) out over the edge (end). Profiles are spread over
     width_m, centred on it.
     """
-    _require_pass(checked)
-    step_m = 0.05
-    _, east, north = _line(start, end, step_m)
-    along = np.subtract(end, start) / np.hypot(*np.subtract(end, start))
-    across = np.array([-along[1], along[0]])
-    count = max(1, int(width_m / spacing_m) + 1)
-    offsets = (np.arange(count) - (count - 1) / 2) * spacing_m
-    east, north = east + offsets[:, None] * across[0], north + offsets[:, None] * across[1]
+    if isinstance(checked, CheckedSurveys):
+        _require_pass(checked)
+        return face_retreat(scan, baseline, checked, start, end, width_m)
+    edges = EdgeProfiles(scan, baseline, checked, start, end, width_m, spacing_m)
+    return edges.average(edges.found)
 
-    before = _top_edge(Sampler(baseline).heights_at(east.ravel(), north.ravel()).reshape(east.shape), step_m)
-    later = _Later(scan, baseline)
-    retreat = before - _top_edge(later.heights_at(east, north, checked.fit.pose), step_m)
-    found = np.isfinite(retreat)
-    if found.sum() < 3:
-        raise AlignmentError(
-            "The top edge was not found on both dates. Start the line on firm, scanned ground, cross "
-            f"the edge, and check that the ground drops at least {EDGE_DROP_M} m within {EDGE_WITHIN_M:.0f} m.")
-    mean = float(retreat[found].mean())
-    repeats = []
-    for pose in checked.redrawn_poses:
-        again = (before - _top_edge(later.heights_at(east, north, pose), step_m))[found]
-        repeats.append(np.nanmean(again) if np.isfinite(again).any() else np.nan)
-    if not np.isfinite(repeats).all():
-        raise AlignmentError("The top edge is not clear enough to measure reliably.")
-    # Each edge is only located to about a cell. Profiles closer than a cell share that error.
-    independent = max(1.0, found.sum() * min(1.0, spacing_m / max(baseline.cell_size, spacing_m)))
-    from_cells = max(baseline.cell_size, later.sampler.surface.cell_size) / np.sqrt(6) / np.sqrt(independent)
-    return Retreat(
-        mean_m=mean, range_m=float(RANGE_95 * np.hypot(_standard_error(mean, repeats), from_cells)),
-        least_m=float(retreat[found].min()), most_m=float(retreat[found].max()),
-        profiles=int(found.sum()), missed=int((~found).sum()),
-    )
+
+class EdgeProfiles:
+    """How far the top edge moved on each parallel profile. Several dates can then be averaged over the same profiles."""
+
+    def __init__(self, scan: Surface, baseline: Surface, checked: CheckedFit, start, end, width_m=10.0, spacing_m=0.5):
+        _require_pass(checked)
+        step_m = 0.05
+        _, east, north = _line(start, end, step_m)
+        along = np.subtract(end, start) / np.hypot(*np.subtract(end, start))
+        across = np.array([-along[1], along[0]])
+        count = max(1, int(width_m / spacing_m) + 1)
+        offsets = (np.arange(count) - (count - 1) / 2) * spacing_m
+        east, north = east + offsets[:, None] * across[0], north + offsets[:, None] * across[1]
+
+        before = _top_edge(Sampler(baseline).heights_at(east.ravel(), north.ravel()).reshape(east.shape), step_m)
+        later = _Later(scan, baseline, checked)
+        self.retreat = before - _top_edge(later.heights_at(east, north, checked.fit.pose), step_m)
+        self.found = np.isfinite(self.retreat)
+        if self.found.sum() < 3:
+            raise AlignmentError(
+                "The top edge was not found on both dates. Start the line on firm, scanned ground, cross "
+                f"the edge, and check that the ground drops at least {EDGE_DROP_M} m within {EDGE_WITHIN_M:.0f} m.")
+        self.repeats = [before - _top_edge(later.heights_at(east, north, pose), step_m) for pose in checked.redrawn_poses]
+        self.spacing_m, self.baseline_cell_m, self.cell_m = spacing_m, baseline.cell_size, max(baseline.cell_size, later.sampler.surface.cell_size)
+
+    def average(self, used) -> Retreat:
+        """used: which profiles count."""
+        mean = float(self.retreat[used].mean())
+        repeats = [np.nanmean(again[used]) if np.isfinite(again[used]).any() else np.nan for again in self.repeats]
+        if not np.isfinite(repeats).all():
+            raise AlignmentError("The top edge is not clear enough to measure reliably.")
+        # Each edge is only located to about a cell. Profiles closer than a cell share that error.
+        independent = max(1.0, used.sum() * min(1.0, self.spacing_m / max(self.baseline_cell_m, self.spacing_m)))
+        from_cells = self.cell_m / np.sqrt(6) / np.sqrt(independent)
+        return Retreat(
+            mean_m=mean, range_m=float(RANGE_95 * np.hypot(_standard_error(mean, repeats), from_cells)),
+            least_m=float(self.retreat[used].min()), most_m=float(self.retreat[used].max()),
+            profiles=int(used.sum()), missed=int((~used).sum()),
+        )

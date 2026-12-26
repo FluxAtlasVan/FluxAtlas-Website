@@ -14,6 +14,9 @@ const french = (layer, format, style = "normal") => wmts("https://data.geopf.fr/
 const OLD = "BDORTHOHISTORIQUE"; // the French style for their oldest photos
 const spanish = (layer) => wms("https://www.ign.es/wms/pnoa-historico", layer);
 const japanese = (layer, type) => `https://cyberjapandata.gsi.go.jp/xyz/${layer}/${TILES}.${type}`;
+// The National Air Photo Library's series. It names each year by a day in July. Asked for JPEG, it sends blank pictures.
+const canadian = (layer, year) => `${wms("https://datacube.services.geo.ca/ows/aerial", layer).replace("STYLES=", "STYLES=default").replace("jpeg", "png")}&TIME=${year}-07-01T12:00:00Z`;
+const series = (place, layer, years) => years.map((year) => [`${place}, ${year}, where flown`, canadian(layer, year), 18]);
 const uruguayan = (layer) => wms("https://mapas.ide.uy/geoserver-raster/ows", `ortofotos:${layer}`);
 
 // where is the outline to check. Each photo is [label, address, closest zoom it has]. The first is shown first.
@@ -49,6 +52,10 @@ const AGENCIES = [
   { where: "newBrunswick", credit: "Service New Brunswick, GeoNB Open Data Licence", photos: [["New Brunswick, newest",
     "https://geonb.snb.ca/arcgis/rest/services/GeoNB_Basemap_Imagery/MapServer/export?bbox={bbox-epsg-3857}" +
     "&bboxSR=3857&imageSR=3857&size=256,256&format=jpg&f=image", 19]] },
+  ...[["salish", "Vancouver area", "salish", [1982, 1978, 1972, 1967, 1959, 1950]], ["victoria", "Victoria", "victoria", [1950, 1932]],
+    ["halifax", "Halifax", "halifax", [1977, 1947]], ["ottawaRiver", "Ottawa River", "ottawa", [2001, 1994, 1973, 1964, 1960, 1950]],
+    ["markham", "Markham", "markham", [1974, 1960]], ["regina", "Regina", "regina", [1967, 1947]],
+  ].map(([where, place, layer, years]) => ({ where, credit: "National Air Photo Library, Open Government Licence – Canada", photos: series(place, layer, years) })),
   { where: "uruguay", credit: "IDEuy", photos: [["Uruguay, 2019", uruguayan("ORTOFOTOS_2019"), 18], ["Uruguay, 1966", uruguayan("ortofoto_1966"), 17]] },
   { where: "unitedStates", credit: "U.S. Geological Survey, public domain", photos: [["United States, newest",
     "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage?bbox={bbox-epsg-3857}" +

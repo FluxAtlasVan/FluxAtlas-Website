@@ -10,6 +10,21 @@ const MAX_CELLS = 25_000_000;
 const ATTEMPTS = 4; // in a row without receiving anything
 const STALLED_MS = 3000;
 
+// A browser makes six downloads from one server at a time and holds back the rest. Waiting there would look like a download
+// that has stalled, so they wait here instead.
+const AT_ONCE = 6;
+const waiting = [];
+let running = 0;
+async function inTurn(work) {
+  if (running === AT_ONCE) await new Promise((go) => { waiting.push(go); });
+  else running++;
+  try { return await work(); } finally {
+    const next = waiting.shift(); // takes over this place
+    if (next) next();
+    else running--;
+  }
+}
+
 // Adds to pieces until the answer is complete. Gives up when nothing arrives for stalledMs.
 async function download(url, range, pieces, signal, stalledMs) {
   const stop = new AbortController();
@@ -43,42 +58,69 @@ async function download(url, range, pieces, signal, stalledMs) {
 
 // Reads parts of a file for geotiff.js. The Canadian server sometimes stops partway through an
 // answer and never finishes, so a download that goes quiet is continued with a new request.
+function steadyReader(url, stalledMs) {
+  return async (first, last, signal) => {
+    const pieces = [];
+    let total = "*";
+    let failures = 0;
+    for (;;) {
+      const received = pieces.reduce((sum, { length }) => sum + length, 0);
+      try {
+        const range = await inTurn(() => download(url, `bytes=${first + received}-${last}`, pieces, signal, stalledMs));
+        total = range.split("/")[1] ?? "*";
+        break;
+      } catch (problem) {
+        if (signal?.aborted) throw problem;
+        const progress = pieces.reduce((sum, { length }) => sum + length, 0) > received;
+        failures = progress ? 0 : failures + 1;
+        if (problem.final || failures === ATTEMPTS) {
+          throw new Error(`The terrain provider did not send the area (${problem.message}). Try again later.`);
+        }
+      }
+    }
+    return { data: await new Blob(pieces).arrayBuffer(), total };
+  };
+}
+
+// geotiff.js asks for the place of every block of heights in a request of its own, and some NOAA files have a block for
+// every row. So small parts are taken from pieces of 64 kB that are kept. (Its own way of reading ahead loses the reason
+// when a download fails.)
+const PIECE = 65_536;
 function steadyClient(url, stalledMs) {
+  const read = steadyReader(url, stalledMs);
+  const pieces = new Map();
+  const piece = (i) => {
+    if (!pieces.has(i)) pieces.set(i, read(i * PIECE, (i + 1) * PIECE - 1));
+    return pieces.get(i);
+  };
+  async function readAhead(first, last) {
+    const found = [];
+    for (let i = Math.floor(first / PIECE); i * PIECE <= last; i++) {
+      found.push(await piece(i));
+      if ((i + 1) * PIECE >= Number(found[0].total)) break; // the end of the file
+    }
+    const start = first % PIECE;
+    return { data: await new Blob(found.map(({ data }) => data)).slice(start, start + last - first + 1).arrayBuffer(), total: found[0].total };
+  }
   return {
     url,
     async request({ headers, signal } = {}) {
       const [, first, last] = headers.Range.match(/^bytes=(\d+)-(\d+)$/).map(Number);
-      const pieces = [];
-      let total = "*";
-      let failures = 0;
-      for (;;) {
-        const received = pieces.reduce((sum, { length }) => sum + length, 0);
-        try {
-          const range = await download(url, `bytes=${first + received}-${last}`, pieces, signal, stalledMs);
-          total = range.split("/")[1] ?? "*";
-          break;
-        } catch (problem) {
-          if (signal?.aborted) throw problem;
-          const progress = pieces.reduce((sum, { length }) => sum + length, 0) > received;
-          failures = progress ? 0 : failures + 1;
-          if (problem.final || failures === ATTEMPTS) {
-            throw new Error(`The terrain provider did not send the area (${problem.message}). Try again later.`);
-          }
-        }
-      }
-      const data = await new Blob(pieces).arrayBuffer();
+      const { data, total } = await (last - first < PIECE ? readAhead(first, last) : read(first, last, signal));
       const answer = { "content-type": "image/tiff", "content-range": `bytes ${first}-${first + data.byteLength - 1}/${total}` };
       return { ok: true, status: 206, getHeader: (name) => answer[name.toLowerCase()] ?? "", getData: async () => data };
     },
   };
 }
 
+const openAt = (url, stalledMs) => fromCustomClient(steadyClient(url, stalledMs));
+
 // Whether a terrain file has any heights in the tile around a point, from its index alone.
 // position(epsg) gives the point in the file's coordinates, or null if it cannot.
 export async function hasHeights(url, position, stalledMs = STALLED_MS) {
-  const image = await (await fromCustomClient(steadyClient(url, stalledMs))).getImage();
+  const image = await (await openAt(url, stalledMs)).getImage();
   const keys = image.getGeoKeys() ?? {};
-  const point = position(keys.ProjectedCSTypeGeoKey ?? 0);
+  const point = position(keys.ProjectedCSTypeGeoKey ?? keys.GeographicTypeGeoKey ?? 0);
   if (!point) return false;
   const [west, north] = image.getOrigin();
   const [step] = image.getResolution();
@@ -130,12 +172,12 @@ export async function readTerrain(source, findWindow, stalledMs = STALLED_MS) {
   if (source.grid) {
     const area = findWindow(source.grid.epsg);
     if (area.refused) return area;
-    const { address, cells } = addressFor(source, area);
-    if (cells > MAX_CELLS) return { refused: "The scan covers too large an area for this terrain." };
+    const { address, cells, tooWide } = addressFor(source, area);
+    if (cells > MAX_CELLS || tooWide) return { refused: "The scan covers too large an area for this terrain." };
     tiff = await cutOut(address, stalledMs);
     if (!tiff) return { refused: "This terrain has nothing where the scan is." };
   } else {
-    tiff = await (source.url ? fromCustomClient(steadyClient(source.url, stalledMs)) : fromBlob(source));
+    tiff = await (source.url ? openAt(source.url, stalledMs) : fromBlob(source));
   }
   const image = await tiff.getImage();
   const keys = image.getGeoKeys() ?? {};
