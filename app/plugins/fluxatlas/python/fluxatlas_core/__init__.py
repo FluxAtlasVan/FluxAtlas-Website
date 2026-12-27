@@ -1,7 +1,7 @@
 """Alignment of iPhone LiDAR scans to a baseline surface. See core/README.md."""
 from .align import AlignmentError, Fit, Sampler, align
 from .bluff import BluffTrend, bluff_trend
-from .check import CheckedFit, align_and_check
+from .check import CheckedFit, align_and_check, without_drawn_twice
 from .compare3d import Comparison, compare_3d, slice_3d
 from .geometry import Frame, Pose, Scan, Surface, inside, surface_from_scan
 from .measure import Retreat, Section, Volume, change_map, cross_section, edge_retreat, in_millimetres, prepare, volume_change
@@ -16,4 +16,5 @@ __all__ = ["AlignmentError", "CheckedFit", "CheckedSurveys", "Comparison", "Fit"
            "ProjectError", "Retreat", "Sampler", "Scan", "Section", "Stretch",
            "Surface", "Twice", "Volume", "align", "align_and_check", "along_bank", "change_map", "check_surveys", "clearest_step",
            "compare_3d", "cross_section", "drawn_twice", "edge_retreat", "face_parts", "face_retreat", "moved_banks",
-           "edge_history", "in_millimetres", "inside", "open_project", "place", "prepare", "same_baseline", "save_project", "slice_3d", "surface_from_scan", "volume_change"]
+           "edge_history", "in_millimetres", "inside", "open_project", "place", "prepare", "same_baseline", "save_project", "slice_3d", "surface_from_scan", "volume_change",
+           "without_drawn_twice"]

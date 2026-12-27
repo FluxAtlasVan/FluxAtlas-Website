@@ -13,6 +13,7 @@ from .align import (
 )
 from .geometry import Pose, Scan, Surface, inside, surface_from_scan
 from .size import size_and_lean
+from .twice import Twice
 
 MAX_RMS_M = 0.08  # the original rule, together with "not at the search limit"
 MAX_UNCERTAINTY_M = 1.0
@@ -181,6 +182,20 @@ def behind_the_bank(points):
     # The foot of a low bank has no 3 m drop near it, but it has the bank above it.
     behind &= maximum_filter(np.where(above, heights, -np.inf), 2 * r + 1, mode="constant", cval=-np.inf) < heights + BELOW_BANK_M
     return behind[row, column]
+
+
+def without_drawn_twice(checked: CheckedFit, twice: Twice | None, scan="this scan", undercut=False) -> CheckedFit:
+    """Refuses a fit of a scan in which a phone drew ground twice, see twice.py. The checks above cannot see it: such scans have
+    passed while metres off, with a stated error of centimetres.
+
+    undercut: a person says that the bank really is hollow underneath, which looks the same. Then it is only a caution."""
+    if twice is None:
+        return checked
+    if undercut:
+        return replace(checked, cautions=(*checked.cautions, twice.words(scan) + " You said that the bank really is undercut. Compare it in "
+                       "3D: the height map, volume and retreat cannot see under an edge."))
+    reason = (twice.words(scan) + " Scan again in one slow pass, without going back over the same ground.")
+    return replace(checked, reasons=(*checked.reasons, reason))
 
 
 def align_and_check(scan: Scan, baseline: Surface, stable=None, baseline_is_scan=False,

@@ -266,7 +266,7 @@ const commands = {
     }
     return call("bluff_trend", path, (done) => report(0.6 + 0.4 * done));
   },
-  align: ({ areas }, report) => withPicture(call("align", areas, report)),
+  align: ({ areas, undercut }, report) => withPicture(call("align", areas, report, undercut)),
   volume: ({ area }) => call("volume", area),
   retreat: ({ line }) => call("retreat", line),
   findMoved: () => call("find_moved"),

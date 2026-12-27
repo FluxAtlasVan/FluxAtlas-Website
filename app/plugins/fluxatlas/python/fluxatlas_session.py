@@ -14,7 +14,8 @@ import laspy
 import numpy as np
 from fluxatlas_core import (AlignmentError, CheckedSurveys, Frame, Project, ProjectError, Retreat, Surface, align_and_check, along_bank,
                             bluff_trend, change_map, check_surveys, clearest_step, compare_3d, cross_section, drawn_twice, edge_history, edge_retreat, example,
-                            face_parts, face_retreat, in_millimetres, moved_banks, open_project, prepare, same_baseline, save_project, slice_3d, surface_from_scan, volume_change)
+                            face_parts, face_retreat, in_millimetres, moved_banks, open_project, prepare, same_baseline, save_project, slice_3d, surface_from_scan, volume_change,
+                            without_drawn_twice)
 from fluxatlas_core.placing import UPRIGHT_DEG
 from fluxatlas_models import find_place, has_position, read_model, write_placed
 from fluxatlas_web import (METRES_PER_DEGREE, FileError, any_crs, degrees, joined, picture_for_map, read_baseline, read_scan,
@@ -63,7 +64,7 @@ class Session:
         self.pair = None  # both scans in full, for the 3D comparison
         self.baseline = None
         self.baseline_is_scan = False
-        self.scan_warning = self.first_warning = None  # ground that a phone drew twice
+        self.scan_twice = self.first_twice = None  # ground that a phone drew twice
         self.aligned = None  # (scan, baseline, checked fit) from measure.prepare, once the check has passed
         self.new_surveys()
         self.site = []  # projects of one site that were opened together, in order of time
@@ -103,7 +104,7 @@ class Session:
                              "Make sure on the map that it is the right place.")
         if placed.lean_deg > UPRIGHT_DEG:
             self.placed_words += (f" It was also levelled by {placed.lean_deg:.1f}° to match the baseline, so ground that tilted would not show.")
-        return shown | dict(unique=min(placed.unique, 99.0), lean_deg=placed.lean_deg if placed.lean_deg > UPRIGHT_DEG else 0.0)
+        return shown | dict(unique=float(placed.unique) if np.isfinite(placed.unique) else None, lean_deg=placed.lean_deg if placed.lean_deg > UPRIGHT_DEG else 0.0)
 
     def _show_scan(self, path) -> dict:
         frame = scan_frame(path)
@@ -121,7 +122,7 @@ class Session:
         shown = np.isfinite(surface.heights)
         colour = np.broadcast_to(colour, (*shown.shape, 3)) * light[..., None]
         twice = drawn_twice(scan.points)
-        self.scan_warning = twice.words() if twice else None
+        self.scan_twice = twice
         if twice:
             row = ((surface.north - twice.places[:, 1]) / cell).astype(np.int64)
             column = ((twice.places[:, 0] - surface.west) / cell).astype(np.int64)
@@ -220,11 +221,11 @@ class Session:
         result = self._set_baseline(surface_from_scan(scan), is_scan=True)
         self.first_path = path
         twice = drawn_twice(scan.points)
-        self.first_warning = twice.words("the first scan") if twice else None
-        return result | dict(twice=self.first_warning)
+        self.first_twice = twice
+        return result | dict(twice=twice.words("the first scan") if twice else None)
 
     def _set_baseline(self, surface, is_scan=False) -> dict:
-        self.baseline, self.baseline_is_scan, self.first_warning = surface, is_scan, None
+        self.baseline, self.baseline_is_scan, self.first_twice = surface, is_scan, None
         self.first_path = self.aligned = self.pair = None
         return dict(cell_m=surface.cell_size, height_reference=surface.height_reference,
                     relative_only=is_scan, picture=self._baseline_picture(surface))
@@ -351,8 +352,10 @@ class Session:
 
     # Alignment ----------------------------------------------------------------------------
 
-    def align(self, areas, on_progress=lambda fraction: None) -> dict:
-        """areas: outlines of stable ground drawn over the scan, or None for all of it."""
+    def align(self, areas, on_progress=lambda fraction: None, undercut=False) -> dict:
+        """areas: outlines of stable ground drawn over the scan, or None for all of it.
+        undercut: a person says that ground which seems to be drawn twice is an undercut bank. It only counts between two scans,
+        because only those can be compared in 3D."""
         self._need_scan()
         if self.baseline is None:
             raise FileError("Choose a baseline first.")
@@ -362,7 +365,10 @@ class Session:
         self.sources = None
         checked = align_and_check(scan, self.baseline, stable, self.baseline_is_scan, on_progress)
         # The report and a saved project carry these too.
-        checked = replace(checked, cautions=(*checked.cautions, *filter(None, (self.placed_words, self.scan_warning, self.first_warning))))
+        undercut = bool(undercut and self.baseline_is_scan)
+        checked = without_drawn_twice(checked, self.scan_twice, undercut=undercut)
+        checked = without_drawn_twice(checked, self.first_twice, "the first scan", undercut)
+        checked = replace(checked, cautions=(*checked.cautions, *filter(None, (self.placed_words,))))
         result = self._describe(checked)
         if checked.passed:
             self.aligned = *prepare(scan, self.baseline, checked), checked

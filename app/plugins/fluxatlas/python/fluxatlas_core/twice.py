@@ -5,7 +5,7 @@ scanned, it can draw the bank again, half a metre to one side. Such a scan has t
 Fitted to a baseline, it shows change that never happened.
 
 This looks from each small piece of the surface straight out and straight in, for a second piece that faces the same way.
-An overhang has two surfaces as well, so the result is a reason to look, not proof.
+A flat overhang has two surfaces as well, and cannot be told from it. check.py refuses the scan either way.
 """
 from dataclasses import dataclass
 
@@ -29,8 +29,8 @@ class Twice:
     def words(self, scan="this scan") -> str:
         """For a client. It must allow for an overhang."""
         return (f"About {self.area_m2:.0f} m² of {scan} may be drawn twice: there is a second surface {100 * self.apart_m:.0f} cm "
-                "from the first. This happens when a phone loses its place. Unless there is an overhang there, change "
-                "measured there is wrong.")
+                "from the first. This happens when a phone loses its place, and the whole scan can then be metres off. "
+                "A flat overhang looks the same.")
 
 
 def drawn_twice(points: np.ndarray) -> Twice | None:

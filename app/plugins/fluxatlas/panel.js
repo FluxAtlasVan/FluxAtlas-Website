@@ -82,7 +82,7 @@ const PANEL = `
 ${SHORE_PANEL}${PAIR_PANEL}${BLUFF_PANEL}
     <section data-for="scan">
       <h3>1. Scan</h3>
-      <label>Scan (.las, .laz), or a model (.ply, .obj) in metres <input name="scan" type="file" accept=".las,.laz,.ply,.obj"></label>
+      <label>Scan (.las, .laz), or a model (.glb, .ply, .obj) in metres <input name="scan" type="file" accept=".las,.laz,.glb,.ply,.obj"></label>
       <p class="fluxatlas-small">The scan stays on this computer. The background maps come from outside, so their providers can see which
         area you look at. To keep a place private, untick everything under Background maps first.</p>
       <p data-part="scan-info"></p>
@@ -136,6 +136,12 @@ ${SHORE_PANEL}${PAIR_PANEL}${BLUFF_PANEL}
 
     <section data-for="scan">
       <h3>4. Align</h3>
+      <div class="fluxatlas-warning" data-part="undercut" hidden>
+        <p><strong>Is this bank undercut?</strong> Ground that seems to be drawn twice, orange on the map, can also be a bank that is
+          hollow underneath.</p>
+        <label data-part="undercut-yes"><input name="undercut" type="checkbox"> Yes, it really is undercut there. Compare it in 3D (step 6)</label>
+        <p data-part="undercut-note"></p>
+      </div>
       <button type="button" data-action="align">Align scan</button>
       <p data-part="needed"></p>
     </section>
@@ -467,6 +473,13 @@ export function render(container, app) {
     button("place").disabled = state.busy;
     button("draw").disabled = state.busy || measuring || !state.scan || unplaced || whole;
     button("clear").disabled = state.busy || measuring || (!count && !drawing);
+    const phones = Boolean(state.scan && state.baseline?.relative_only);
+    const twice = Boolean(state.scan?.twice || state.baseline?.twice);
+    part("undercut").hidden = !twice || !state.baseline;
+    part("undercut-yes").hidden = !phones;
+    part("undercut-note").textContent = phones
+      ? "Tick this only if you saw it yourself. If the phone lost its place instead, every number can be metres wrong."
+      : "Only the 3D comparison can measure an undercut bank, and it needs two scans. Choose your first scan of this place as the baseline.";
     button("structures").disabled = state.busy || !state.scan || unplaced;
     button("align").disabled = state.busy || drawing || measuring || needed() !== "";
     pair?.refresh(state.busy || drawing || measuring);
@@ -475,7 +488,6 @@ export function render(container, app) {
     part("needed").textContent = needed();
     part("first-day").hidden = !state.baseline?.relative_only;
     const others = (mine) => state.busy || drawing || shore?.drawing || bluff?.drawing || measurers.some((one) => one !== mine && one.corners);
-    const phones = Boolean(state.scan && state.baseline?.relative_only);
     part("three-needs").hidden = phones;
     button("compare3d").disabled = measuring || others() || !phones;
     button("compare3d").textContent = state.three ? "Open the 3D view" : "Compare in 3D";
@@ -740,6 +752,7 @@ export function render(container, app) {
     state.site = false;
     part("baseline-info").textContent = "";
     part("first-twice").hidden = true;
+    input("undercut").checked = false;
     site.hide("baseline");
     forgetResult();
   }
@@ -753,6 +766,7 @@ export function render(container, app) {
     site.hide("scan");
     part("scan-info").textContent = "";
     part("scan-twice").hidden = true;
+    input("undercut").checked = false;
     part("sources").hidden = true;
     part("placed").hidden = true;
     part("structures").textContent = "";
@@ -798,7 +812,7 @@ export function render(container, app) {
     state.scan = result;
     site.show("scan", "Scan, as uploaded", result.picture);
     site.zoomTo(result.bounds);
-    warnTwice("scan-twice", result.twice, " It is orange on the map. If you can, scan again in one slow pass, without going back over the same ground.");
+    warnTwice("scan-twice", result.twice, " It is orange on the map. Lining up this scan will be refused, unless the bank really is undercut (see step 4). Otherwise scan again in one slow pass, without going back over the same ground.");
     part("scan-info").textContent = `${(result.points / 1e6).toFixed(1)} million points, ` +
       `${result.width_m.toFixed(0)} × ${result.height_m.toFixed(0)} m, about ${result.area_m2.toFixed(0)} m² of ground.` +
       (result.area_m2 < GOOD_SCAN_M2 ? ` We suggest ${GOOD_SCAN_M2} m² or more. A smaller scan is refused more often.` : "") +
@@ -824,7 +838,8 @@ export function render(container, app) {
   button("place").addEventListener("click", () => step("placeScan", "Looking for the scan's place", {}, (result) => {
     showScan(result);
     part("placed").hidden = false;
-    part("placed").textContent = `Found. The next best place fits ${result.unique.toFixed(1)} times worse.` +
+    part("placed").textContent = (result.unique ? `Found. The next best place fits ${result.unique.toFixed(1)} times worse.`
+      : "Found, but the baseline is hardly larger than the scan, so there was no other place to compare with.") +
       (result.lean_deg ? ` It leaned by ${result.lean_deg.toFixed(1)}° and was levelled to match the baseline.` : "") +
       " Is this where you scanned? Look at the map before you go on.";
   }));
@@ -974,10 +989,14 @@ export function render(container, app) {
   button("retreat").addEventListener("click", () => (lineDrawer.corners ? lineDrawer.cancel() : lineDrawer.start()));
   input("whole").addEventListener("change", () => { drawer.cancel(); forgetResult(); refresh(); });
 
+  input("undercut").addEventListener("change", () => { forgetResult(); refresh(); });
+
   button("align").addEventListener("click", () => {
     forgetResult();
     const areas = input("whole").checked ? null : drawer.shapes;
-    step("align", "Aligning and checking", { areas }, showResult).then(() => {
+    const undercut = input("undercut").checked && !part("undercut").hidden && !part("undercut-yes").hidden;
+    if (undercut) state.want3d = true;
+    step("align", "Aligning and checking", { areas, undercut }, showResult).then(() => {
       if (state.want3d && state.checked) return compare3d();
     });
   });
