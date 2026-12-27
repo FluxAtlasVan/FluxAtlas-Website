@@ -217,6 +217,7 @@ export function lowGround(map, addProtocol, below, changed) {
   const bar = document.querySelector("#low");
   const scale = document.querySelector("#low-scale");
   let on = false;
+  let waiting = false; // the heights load, but front-fade.js decides whether they are seen
   let choice = "height";
   addProtocol("low", lowTile);
 
@@ -245,9 +246,10 @@ export function lowGround(map, addProtocol, below, changed) {
   again.addEventListener("click", () => { say(""); watch.retry(); });
 
   function addLayers() {
-    const attribution = "Height above water: ASF, from Copernicus WorldDEM-30. People: GHS-POP, EC JRC";
+    const attribution = "Height above water: ASF, from Copernicus WorldDEM-30";
     for (const name of CHOICES) {
-      map.addSource(`low-${name}`, { type: "raster", tileSize: SIZE, maxzoom: 13, tiles: [`low://${name}/{z}/{x}/{y}`], attribution });
+      map.addSource(`low-${name}`, { type: "raster", tileSize: SIZE, maxzoom: 13, tiles: [`low://${name}/{z}/{x}/{y}`],
+        attribution: name === "people" ? `${attribution}. People: GHS-POP, EC JRC` : attribution });
       map.addLayer({ id: `low-${name}`, type: "raster", source: `low-${name}`, layout: { visibility: "none" },
         paint: { "raster-resampling": "nearest", "raster-fade-duration": 150 } }, below);
     }
@@ -261,9 +263,10 @@ export function lowGround(map, addProtocol, below, changed) {
   }
 
   function show() {
-    if (on && !map.getSource("low-height")) addLayers();
+    if ((on || waiting) && !map.getSource("low-height")) addLayers();
     if (!map.getSource("low-height")) return;
-    for (const name of CHOICES) map.setLayoutProperty(`low-${name}`, "visibility", on && name === choice ? "visible" : "none");
+    for (const name of CHOICES) map.setLayoutProperty(`low-${name}`, "visibility",
+      (on ? name === choice : waiting && name === "height") ? "visible" : "none");
     for (const id of ["low-sea", "low-shade"]) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
     const part = 100 / EDGES.length;
     scale.style.background = `linear-gradient(90deg, ${SCALES[choice].map((c, i) => `rgb(${c}) ${i * part}% ${(i + 1) * part}%`)})`;
@@ -290,6 +293,8 @@ export function lowGround(map, addProtocol, below, changed) {
       bar.hidden = !on;
       show();
     },
+    wait(value) { waiting = value; show(); },
+    ready: () => map.isSourceLoaded("low-height") && !watch.failed("low-height"),
     get showsChange() { return on && choice === "change"; },
   };
 }

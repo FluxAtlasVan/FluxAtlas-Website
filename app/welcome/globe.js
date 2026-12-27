@@ -4,6 +4,7 @@ import { providersAt, searchTerrain } from "../plugins/fluxatlas/providers.js";
 import { RELIEF, SATELLITE, WATER, depth, depthTile, landColours, reliefTile } from "../plugins/fluxatlas/surroundings.js";
 import { addBearings } from "./bearings.js";
 import { FADE_MS, fader } from "./fade.js";
+import { frontFade } from "./front-fade.js";
 import { lowGround } from "./low-ground.js";
 import { pictureHistory } from "./history.js";
 import { shorelines } from "./shorelines.js";
@@ -32,6 +33,7 @@ const LAND = landColours([[0, "#39443c"], [200, "#4b5142"], [800, "#6a614d"], [2
 // What the status line calls each layer. Their sources have the same names.
 const LAYER_NAMES = { earth: "satellite picture", close: "satellite picture", depth: "sea floor", relief: "relief", water: "water change",
   example: "example", montt: "height change", "delta-before": "pictures of the island", "delta-after": "pictures of the island" };
+const WATER_OPACITY = ["interpolate", ["linear"], ["zoom"], 12, 1, 15, 0.75]; // clearer up close
 const SITE_ZOOM = 12; // closer than this, a visitor is looking at a site
 
 export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpen }) {
@@ -69,7 +71,7 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
           "hillshade-exaggeration": 0.6, "hillshade-shadow-color": "#0b0f12", "hillshade-highlight-color": "#e8e2d4", "hillshade-accent-color": "#1c2320" } },
         // Square pixels up close, so the real size of the data stays visible.
         { id: "water", type: "raster", source: "water", paint: { "raster-resampling": "nearest", "raster-fade-duration": 150,
-          "raster-opacity": ["interpolate", ["linear"], ["zoom"], 12, 1, 15, 0.75] } },
+          "raster-opacity": WATER_OPACITY } },
         { id: "example", type: "raster", source: "example", minzoom: 13 },
       ],
     },
@@ -108,6 +110,7 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
 
   function explore(on) {
     exploring = on;
+    if (on) front.set(false);
     globe.classList.toggle("exploring", on);
     document.body.classList.toggle("locked", on);
     $(".globe-tools").hidden = $("#bearings").hidden = !on;
@@ -119,6 +122,7 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
       if (ownPictures()) base = "satellite";
       showStop(null);
       showBase();
+      front.set(base === "satellite" && !still);
       map.jumpTo({ center: [map.getCenter().lng, 28], zoom: startZoom(), bearing: 0, pitch: 0 });
       globe.scrollIntoView({ behavior: "instant" });
       $("#explore").focus({ preventScroll: true });
@@ -179,6 +183,9 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
   const shores = shorelines(map, maplibregl.addProtocol);
   const past = pictureHistory(map, "depth", (year) => shores.picture(year));
   const low = lowGround(map, maplibregl.addProtocol, "water", () => showBase());
+  const front = frontFade(map, globe, low, { water: { "raster-opacity": WATER_OPACITY }, earth: { "raster-brightness-max": 0.85 } },
+    () => visible && !document.hidden && !workbenchOpen());
+  if (!still) map.once("style.load", () => { if (!exploring) front.set(true); });
   let base = "satellite";
   const ownPictures = () => base === "years" || base === "low"; // these leave no room for a stop
   function showBase() {
