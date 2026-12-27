@@ -1272,6 +1272,12 @@ export function render(container, app) {
   window.addEventListener("beforeunload", warn);
   if (window.parent !== window) window.parent.postMessage("fluxatlas-ready", location.origin);
 
+  // The page around us says that an example is still loading: our own line for that is further down than people look.
+  // The message must not be the function's last act: see tell() in landing/welcome.js.
+  const exampleDone = () => {
+    const failed = /^(Something went wrong|Refused)/.test(part("status").textContent);
+    if (window.parent !== window) { window.parent.postMessage(`fluxatlas-example-${failed ? "failed" : "shown"}`, location.origin); }
+  };
   if (sample === "undercut") {
     for (const name of [...maps]) setMap(name, false); // there is no real ground around a made-up bank
     // Two made-up scans go through the same steps as anyone's own.
@@ -1287,12 +1293,13 @@ export function render(container, app) {
       drawer.draw();
       refresh();
       button("align").click();
-    });
+      await state.running;
+    }).finally(exampleDone);
   } else if (/^[a-z]+$/.test(sample ?? "")) {
     fetch(`welcome/sample/${sample}.fluxatlas`).then(async (response) => {
       if (!response.ok) throw new Error("the example is missing");
-      choose("project", new File([await response.blob()], `${sample}.fluxatlas`));
-    }).catch((error) => { part("status").textContent = `Something went wrong: ${error.message}`; });
+      await choose("project", new File([await response.blob()], `${sample}.fluxatlas`));
+    }).catch((error) => { part("status").textContent = `Something went wrong: ${error.message}`; }).finally(exampleDone);
   }
 
   refresh();

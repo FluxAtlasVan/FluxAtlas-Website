@@ -84,12 +84,13 @@ function frameFor(kind) {
       window.addEventListener("message", ({ origin, source, data }) => {
         if (origin !== location.origin || source !== frame.contentWindow) return;
         if (data === "fluxatlas-ready") { resolve(); frame.started = true; sayOpening(); }
+        if (data === "fluxatlas-example-shown" || data === "fluxatlas-example-failed") { frame.example = data.split("-").at(-1); sayOpening(); }
         if (data === "fluxatlas-new") openWorkbench("own");
       });
     });
     $("#workbench").append(frame);
     frames[kind] = frame;
-    expect(frame);
+    expect(frame, kind);
   }
   return frames[kind];
 }
@@ -100,18 +101,21 @@ const opening = statusLine($("#workbench-status"), $("#workbench-status-text"), 
 const inFront = () => Object.values(frames).find(({ hidden }) => !hidden);
 function sayOpening() {
   const frame = inFront();
-  if (!frame || frame.started) opening("");
+  if (frame?.started && frame.example === "coming") opening("Loading the example…");
+  else if (frame?.started && frame.example === "failed") opening("The example could not be opened.", true);
+  else if (!frame || frame.started) opening("");
   else if (frame.late) opening("The workbench has not opened. Check your connection.", true);
   else opening("Opening the workbench…");
 }
-function expect(frame) {
-  frame.late = false;
+function expect(frame, kind) {
+  frame.late = frame.started = false;
+  frame.example = kind === "own" ? null : "coming";
   setTimeout(() => { frame.late = true; sayOpening(); }, OPENS_WITHIN_MS);
 }
 $("#workbench-again").addEventListener("click", () => {
   const frame = inFront();
   frame.src = frame.src; // loads it again. What was meant for it is still waiting in frame.ready
-  expect(frame);
+  expect(frame, frame.example ? "example" : "own");
   sayOpening();
 });
 
