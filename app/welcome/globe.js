@@ -16,6 +16,7 @@ const $ = (selector) => document.querySelector(selector);
 const here = (path) => new URL(path, import.meta.url).href;
 const PLACES = {
   aral: { center: [59.6, 45.1], zoom: 6.3 },
+  jamuna: { center: [89.72, 24.6], zoom: 9.3 },
 };
 // Two height maps compared by sample/heights.py. The words say only what those maps support.
 const HEIGHTS = {
