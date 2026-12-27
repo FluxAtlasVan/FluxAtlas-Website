@@ -78,6 +78,17 @@ def _standard_error(value, repeats):
     return float(np.sqrt(np.mean((np.asarray(repeats) - value) ** 2)))
 
 
+def _joined_cells(surface: Surface, times: int) -> Surface:
+    """The mean of each block of times by times cells. Known where any of them is."""
+    rows, columns = (-(-size // times) for size in surface.heights.shape)
+    row, column = np.nonzero(np.isfinite(surface.heights))
+    block = (row // times) * columns + column // times
+    count = np.bincount(block, minlength=rows * columns)
+    total = np.bincount(block, weights=surface.heights[row, column].astype(float), minlength=rows * columns)
+    heights = np.where(count > 0, total / np.maximum(count, 1), np.nan).astype(np.float32)
+    return replace(surface, heights=heights.reshape(rows, columns), cell_size=times * surface.cell_size)
+
+
 class _Later:
     """The aligned scan as a surface, readable in baseline coordinates under any position."""
 
@@ -85,10 +96,10 @@ class _Later:
         if isinstance(checked, CheckedSurveys):  # both dates are already equally smooth
             self.sampler = Sampler(scan)
             return
-        # The same cell size as the baseline, so that both dates are equally smooth.
-        cell = max(baseline.cell_size, 2 * scan.cell_size)  # so that a few empty cells leave no holes
-        points = Scan(points_of(scan), scan.frame, scan.height_reference)
-        self.sampler = Sampler(surface_from_scan(points, cell, least=1))
+        # About the same cell size as the baseline, so that both dates are equally smooth, and at least two cells of the scan,
+        # so that a few empty ones leave no holes. Always whole cells of the scan: sharing them out would shift the ground.
+        times = max(2, int(np.ceil(baseline.cell_size / scan.cell_size - 1e-6)))
+        self.sampler = Sampler(_joined_cells(scan, times))
 
     def heights_at(self, east, north, pose):
         m = pose.matrix()
