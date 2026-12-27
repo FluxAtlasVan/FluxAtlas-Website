@@ -4,6 +4,7 @@ import { providersAt, searchTerrain } from "../plugins/fluxatlas/providers.js";
 import { RELIEF, SATELLITE, WATER, depth, depthTile, landColours, reliefTile } from "../plugins/fluxatlas/surroundings.js";
 import { addBearings } from "./bearings.js";
 import { FADE_MS, fader } from "./fade.js";
+import { lowGround } from "./low-ground.js";
 import { pictureHistory } from "./history.js";
 import { shorelines } from "./shorelines.js";
 import { yearsWithHeights } from "./lidar.js";
@@ -111,7 +112,7 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
     if (on) {
       $("#leave").focus();
     } else {
-      if (base === "years") base = "satellite";
+      if (ownPictures()) base = "satellite";
       showStop(null);
       showBase();
       map.jumpTo({ center: [map.getCenter().lng, 28], zoom: startZoom(), bearing: 0, pitch: 0 });
@@ -173,28 +174,34 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
 
   const shores = shorelines(map, maplibregl.addProtocol);
   const past = pictureHistory(map, "depth", (year) => shores.picture(year));
+  const low = lowGround(map, maplibregl.addProtocol, "water", () => showBase());
   let base = "satellite";
+  const ownPictures = () => base === "years" || base === "low"; // these leave no room for a stop
   function showBase() {
-    if (stop && base === "years") base = "satellite"; // a stop has its own pictures
+    if (stop && ownPictures()) base = "satellite"; // a stop has its own pictures
     const years = base === "years";
     past.set(years);
     shores.set(years);
     globe.classList.toggle("years", years);
+    const heights = base === "low";
+    low.set(heights);
+    globe.classList.toggle("low", heights);
     // The colours for water, and the example, would hide the pictures.
-    map.setLayoutProperty("water", "visibility", stop || years ? "none" : "visible");
-    map.setLayoutProperty("example", "visibility", years ? "none" : "visible");
-    $("#water-key").hidden = Boolean(stop) || years;
+    map.setLayoutProperty("water", "visibility", stop || years || (heights && !low.showsChange) ? "none" : "visible");
+    map.setLayoutProperty("example", "visibility", years || heights ? "none" : "visible");
+    $("#water-key").hidden = Boolean(stop) || years || heights;
     const relief = base === "relief";
     for (const id of ["depth", "relief", "shade"]) map.setLayoutProperty(id, "visibility", relief ? "visible" : "none");
     // The close-up satellite picture is blank at the glacier, because of cloud, so the map fades to dark.
-    map.setLayoutProperty("close", "visibility", relief || stop === "montt" ? "none" : "visible");
+    map.setLayoutProperty("close", "visibility", relief || heights || stop === "montt" ? "none" : "visible");
+    map.setPaintProperty("earth", "raster-brightness-max", heights ? 0.45 : 0.85);
     map.setPaintProperty("earth", "raster-opacity", stop === "montt" ? ["interpolate", ["linear"], ["zoom"], 7, 1, 9, 0] : 1);
     for (const button of document.querySelectorAll("[data-base]")) button.setAttribute("aria-pressed", button.dataset.base === base);
   }
   for (const button of document.querySelectorAll("[data-base]")) {
     button.addEventListener("click", () => {
       base = button.dataset.base;
-      if (base === "years" && stop) showStop(null);
+      if (ownPictures() && stop) showStop(null);
       else showBase();
       refresh();
     });

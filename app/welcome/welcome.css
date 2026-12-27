@@ -89,6 +89,23 @@ dd small { font-size: 0.62em; font-weight: 500; color: var(--soft); letter-spaci
 #history p { color: #cbd5de; font-size: 14px; } #history strong { margin-right: 8px; font-size: 20px; color: #fff; font-variant-numeric: tabular-nums; }
 #history .note { font-size: 12.5px; color: #aab6c0; }
 #history label { display: flex; align-items: center; gap: 8px; font-size: 14px; } #history-shore[hidden] { display: none; }
+#low { position: absolute; left: 50%; bottom: 40px; translate: -50%; z-index: 3; width: min(620px, calc(100% - 32px)); padding: 12px 18px; border-radius: 12px;
+  background: rgb(4 8 14 / 0.86); border: 1px solid rgb(255 255 255 / 0.22); font-size: 14px; }
+#low[hidden] { display: none; }
+.low-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
+.low-choice { display: flex; border: 1px solid rgb(255 255 255 / 0.4); border-radius: 6px; overflow: hidden; }
+.low-choice button { font: inherit; padding: 5px 10px; border: 0; background: none; color: #fff; cursor: pointer; white-space: nowrap; }
+.low-choice button[aria-pressed="true"] { background: #fff; color: var(--ink); }
+.low-choice button:not([aria-pressed="true"]):hover { background: rgb(255 255 255 / 0.16); }
+#low-scale { height: 12px; margin-top: 10px; border-radius: 3px; }
+#low-marks { position: relative; height: 20px; font-size: 12.5px; color: #cbd5de; } #low-marks span { position: absolute; }
+#low .key { font-size: 14px; margin-top: 4px; } #low .note { margin-top: 6px; font-size: 12.5px; color: #aab6c0; } #low-people-note { color: #cbd5de; }
+#low:not([data-show="change"]) #low-change, #low:not([data-show="people"]) :is(#low-people, #low-people-note) { display: none; }
+#low-status { min-height: 1.5em; } /* so that the panel does not jump */
+#low-status.busy::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px; border: 2px solid rgb(255 255 255 / 0.3); border-top-color: #fff; border-radius: 50%; vertical-align: -1px; animation: turn 0.9s linear infinite; }
+@keyframes turn { to { rotate: 1turn; } }
+#low-again { font: inherit; padding: 1px 10px; border: 1px solid rgb(255 255 255 / 0.4); border-radius: 6px; background: none; color: #fff; cursor: pointer; } #low-again[hidden] { display: none; }
+.under-two { --c: #ff5c40; } .under-five { --c: #ffbe5c; } .higher { --c: #969cb0; }
 .shore-key { display: flex; align-items: center; gap: 6px; margin-left: auto; font-size: 12.5px; color: #aab6c0; }
 .shore-key i { width: 90px; height: 5px; border-radius: 3px; background: linear-gradient(90deg, #fdd9a0, #e8743b, #5b1a6e); }
 .history-steps { display: flex; align-items: center; gap: 12px; margin: 8px 0; font-size: 14px; white-space: nowrap; }
@@ -148,7 +165,7 @@ dd small { font-size: 0.62em; font-weight: 500; color: var(--soft); letter-spaci
 .upload-promise strong { display: block; color: #7ee2a0; }
 .globe-tools > * { transition: opacity 0.4s, visibility 0.4s; }
 .uploading .globe-tools > :not(#leave) { opacity: 0; visibility: hidden; }
-.uploading .globe-key { right: 404px; } .uploading #history { display: none; }
+.uploading .globe-key { right: 404px; } .uploading :is(#history, #low) { display: none; }
 
 .promise { display: block; margin-top: 14px; padding-top: 18px; border-top: 1px solid var(--line); }
 .promise strong { display: block; margin-bottom: 6px; color: #14713a; }
@@ -243,10 +260,11 @@ footer summary { cursor: pointer; margin-bottom: 8px; }
   #bearings { top: 72px; bottom: auto; }
   #upload { inset: auto 0 0; width: 100%; max-height: 72%; }
   .uploading .globe-key { display: none; }
-  .years #site, .years .cross { display: none; } /* no room for both */
+  :is(.years, .low) #site, :is(.years, .low) .cross { display: none; } /* no room for both */
+  #low { bottom: 64px; width: calc(100% - 16px); padding: 10px 12px; } .low-choice button { padding: 5px 7px; font-size: 13px; }
   #history { bottom: 104px; width: calc(100% - 16px); padding: 10px 12px; } .history-steps { gap: 8px; } #history-first, #history-last { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .compare .photo { transition: none; } #workbench, #workbench.fading, #upload { animation: none; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .compare .photo { transition: none; } #workbench, #workbench.fading, #upload, #low-status.busy::before { animation: none; } }
 
 /* Open data by country. */
 .reading.wide { max-width: 1080px; }

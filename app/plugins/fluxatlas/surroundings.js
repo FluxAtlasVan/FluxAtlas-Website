@@ -20,7 +20,7 @@ export const RELIEF = {
 };
 // Bare ground from public lidar, 0.25 to 5 m, in about 40 countries. Elsewhere it is the 30 m Copernicus map.
 // Surveys of different years are joined in it, so it is not offered as a baseline.
-const LIDAR = {
+export const LIDAR = {
   type: "raster-dem", tileSize: 512, maxzoom: 17, encoding: "terrarium", tiles: ["https://tiles.mapterhorn.com/{z}/{x}/{y}.webp"],
   attribution: '<a href="https://mapterhorn.com/attribution">© Mapterhorn</a>',
 };
