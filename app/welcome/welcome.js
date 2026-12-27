@@ -129,9 +129,9 @@ for (const button of document.querySelectorAll("[data-open]")) {
 function take(list) {
   const files = [...list];
   const project = files.length > 0 && files.every(({ name }) => /\.fluxatlas$/i.test(name));
-  const scans = files.length > 0 && files.length <= 2 && files.every(({ name }) => /\.las$/i.test(name));
+  const scans = files.length > 0 && files.length <= 2 && files.every(({ name }) => /\.la[sz]$/i.test(name));
   $("#drop-message").textContent = project || scans ? ""
-    : "Please choose one or two .las files, or .fluxatlas projects of one site.";
+    : "Please choose one or two .las or .laz files, or .fluxatlas projects of one site.";
   if (project || scans) openWorkbench("own", files);
 }
 
@@ -139,16 +139,18 @@ function take(list) {
 let waiting = [];
 function takePair(list) {
   const files = [...waiting, ...list];
-  const scans = files.every(({ name }) => /\.las$/i.test(name));
+  const scans = files.every(({ name }) => /\.la[sz]$/i.test(name));
   const ready = scans && files.length === 2;
   waiting = scans && files.length === 1 ? files : [];
   $("#drop-3d-message").textContent = ready ? "" : waiting.length
-    ? `${files[0].name} is ready. Now add the scan from the other day.` : "Please choose two .las files.";
+    ? `${files[0].name} is ready. Now add the scan from the other day.` : "Please choose two .las or .laz files.";
   if (ready) openWorkbench("own", files, { compare3d: true });
 }
 
 $("#files-3d").addEventListener("change", ({ target }) => { takePair(target.files); target.value = ""; });
 $("#files").addEventListener("change", ({ target }) => { take(target.files); target.value = ""; });
+// On a slow connection someone can choose a file before this code has arrived.
+for (const box of ["#files-3d", "#files"]) if ($(box).files.length) $(box).dispatchEvent(new Event("change"));
 // Dropping anywhere works, and a missed drop does not make the browser leave the page.
 function light(box) { for (const id of ["drop", "drop-3d"]) $(`#${id}`).classList.toggle("over", id === box); }
 const under = (event) => (event.target.closest?.("#drop-3d") ? "drop-3d" : "drop");

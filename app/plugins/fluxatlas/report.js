@@ -1,9 +1,9 @@
 // The report: results in plain words first, then the numbers an engineer will ask for. The browser prints it or
 // saves it as a PDF. Nothing leaves this computer.
 import { historyKey, drawHistory, historyCsv, historyFile, historyWords } from "./history.js";
-import { drawSection, drawStretch, stretchColour } from "./section.js";
+import { FOOT_KEY, drawSection, drawStretch, stretchColour } from "./section.js";
 import { rateWords, yearly } from "./survey-pair.js";
-import { bankWords, movedCsv, movedFinding, numbersCsv, retreatWords, sectionCsv, stretchCsv, stretchWords, volumeWords } from "./words.js";
+import { bankWords, movedCsv, movedFinding, numbersCsv, retreatWords, sectionCsv, stretchCsv, stretchWords, undercutFinding, volumeWords } from "./words.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 const PURPLE = "#7c3aed";
@@ -150,7 +150,7 @@ export function openReport(work) {
   const along = stretch && stretchWords(stretch);
   const search = moved && movedFinding(moved);
   if (search) search.detail += search.more && ` ${search.more}`;
-  const measured = [along && { ...along, detail: `${along.detail}${rateWords(stretch.whole, surveys)} ${along.more}` }, retreat && !retreat.no_edge && withRate(retreat), volume && volumeWords(volume), search].filter(Boolean);
+  const measured = [along && { ...along, detail: `${along.detail}${rateWords(stretch.whole, surveys)} ${along.more}` }, ...undercutFinding(retreat?.parts), retreat && !retreat.no_edge && withRate(retreat), volume && volumeWords(volume), search].filter(Boolean);
   for (const { headline, detail } of measured) {
     const box = make("div");
     box.append(make("h2", headline), make("p", detail));
@@ -173,7 +173,7 @@ export function openReport(work) {
     drawStretch(chart, stretch);
     chart.lastElementChild?.remove(); // how to read values with a pointer
     chart.append(make("figcaption", "Metres the bank moved back at each place along the purple line, with its 95% range. Red clearly moved back, " +
-      "blue clearly forward, grey is too close to tell."));
+      "blue clearly forward, grey is too close to tell." + (stretch.parts?.some((one) => one?.undercut) ? ` ${FOOT_KEY}` : "")));
     page.append(chart);
   }
   if (history) {
@@ -210,12 +210,14 @@ export function openReport(work) {
     "The two surveys passed a check that they line up. A pair that fails gets no numbers and no report.",
     `The check used ${Math.round(checked.stable_m2 / 10_000)} squares of 100 m where the ground is uneven. The later survey was moved ` +
       `${cm(Math.hypot(checked.d_east, checked.d_north))} sideways to match.`,
-    "“±” and “most likely between” mean a 95% range: about 19 times in 20, the true value should be inside it.",
+    "“±” and “most likely between” mean a 95% range: about 19 times in 20, the true value should be inside it. " +
+      "On inland banks that should not have moved, it was at least 93 times in 100.",
   ] : [
     "The scan passed every alignment check. A scan that fails gets no numbers and no report.",
     `It was lined up using ${Math.round(checked.stable_m2).toLocaleString("en-CA")} m² of ground that the person who made this report marked as unmoved.`,
     `On ground kept out of the fit as a test, the two dates typically agree to within ${cm(checked.held_out_rms_m)}.`,
-    measured.length && "“Most likely between” means a 95% range: about 19 times in 20, the true value should be inside it.",
+    measured.length && "“Most likely between” means a 95% range: about 19 times in 20, the true value should be inside it. In trials on real " +
+      "sea cliffs, the range for an edge held only 83 to 91 times in 100, so allow a little more.",
   ]);
   list("What this report cannot tell you", [
     ...checked.cautions,
@@ -236,6 +238,12 @@ export function openReport(work) {
   const m = (value, digits = 3) => `${value.toFixed(digits)} m`;
   if (retreat && !retreat.no_edge) {
     row("Edge moved back", `${m(retreat.mean_m, 2)} ± ${m(retreat.range_m, 2)} (95%)`);
+    if (retreat.parts) {
+      for (const [name, where] of [["foot", "a fifth"], ["top", "four fifths"]]) {
+        const { mean_m, range_m } = retreat.parts[name];
+        row(`Moved back near the ${name}, ${where} of the way up`, `${m(mean_m, 2)} ± ${m(range_m, 2)} (95%)`);
+      }
+    }
     row("Smallest and largest single profile", `${m(retreat.least_m, 2)} and ${m(retreat.most_m, 2)}`);
     row("Profiles, over 10 m of edge", `${retreat.profiles}${retreat.missed ? `. The edge was not found on ${retreat.missed} more` : ""}`);
   }
@@ -261,12 +269,13 @@ export function openReport(work) {
   where.addEventListener("change", () => { centre.hidden = !where.checked; });
   details.append(make("h3", "Details for an engineer"), table, make("p", surveys
     ? "Method: the sideways and height offset between the surveys is measured on each 100 m square of uneven ground, and the later survey " +
-      "is moved by the middle value. Movement is measured where each profile crosses half the height of the bank. The ranges come from " +
+      "is moved by the middle value. Movement is measured where each profile crosses half the height of the bank, and on banks of 5 m or more also a fifth and four fifths of it. The ranges come from " +
       "how much the squares and the profiles differ, and from the cell size. They were tested on made-up cliffs and on inland banks in " +
       "several countries that should not have moved."
     : "Method: the scan is shifted and turned (east, north, up and about the vertical) to fit the baseline on stable ground. It is " +
     "never tilted or stretched. The ranges come from repeating the fit on 24 random redraws of that ground, and from how much " +
-    "unmoved ground still differs. They were tested on made-up banks only, and leave out errors in the baseline and plants."));
+    "unmoved ground still differs. They were tested on made-up banks, and on real sea cliffs with invented phone scans, where those for an edge " +
+    "came out too narrow. They leave out errors in the baseline and plants."));
   page.append(details, make("footer", `Made with FluxAtlas on ${new Date().toLocaleDateString("en-CA")}. This is a prototype and its ` +
     "limits are provisional. It is a measurement, not an engineering assessment or advice about safety."));
 

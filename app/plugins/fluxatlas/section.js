@@ -78,8 +78,11 @@ export function drawSection(container, { distance_m, before_m, after_m }, names 
 }
 
 // Movement at each place along a bank, with its 95% range. Red clearly moved back, blue clearly forward, grey neither.
-export function drawStretch(container, { distance_m, places, length_m }) {
-  const measured = places.filter(Boolean);
+export const FOOT_KEY = "Hollow circles show the foot of the bank, where it was cut back further than the top.";
+
+export function drawStretch(container, { distance_m, places, length_m, parts = [] }) {
+  const cut = parts.map((one) => (one?.undercut ? one.foot : undefined));
+  const measured = [...places, ...cut].filter(Boolean);
   const [low, high] = [Math.min(0, ...measured.map((p) => p.mean_m - p.range_m)), Math.max(0.5, ...measured.map((p) => p.mean_m + p.range_m))];
   const x = (d) => LEFT + (d / length_m) * (WIDTH - LEFT - RIGHT);
   const y = (m) => TOP + ((high - m) / (high - low)) * (HEIGHT - TOP - BOTTOM);
@@ -94,19 +97,25 @@ export function drawStretch(container, { distance_m, places, length_m }) {
   }
   svg.append(element("text", { x: (LEFT + WIDTH - RIGHT) / 2, y: HEIGHT - 3, "text-anchor": "middle" }, "Metres along the bank"));
   const words = (i) => `At ${Math.round(distance_m[i])} m: ` + (places[i]
-    ? `moved ${places[i].mean_m < 0 ? "forward" : "back"} ${Math.abs(places[i].mean_m).toFixed(2)} ± ${places[i].range_m.toFixed(2)} m` : "no bank found on both dates");
+    ? `moved ${places[i].mean_m < 0 ? "forward" : "back"} ${Math.abs(places[i].mean_m).toFixed(2)} ± ${places[i].range_m.toFixed(2)} m` : "no bank found on both dates") +
+    (cut[i] ? `, and its foot back ${cut[i].mean_m.toFixed(1)} ± ${cut[i].range_m.toFixed(1)} m` : "");
   places.forEach((place, i) => {
     if (!place) return;
     const colour = stretchColour(place);
     svg.append(element("line", { x1: x(distance_m[i]), x2: x(distance_m[i]), y1: y(place.mean_m - place.range_m), y2: y(place.mean_m + place.range_m),
       stroke: colour, "stroke-width": 1.5, "stroke-opacity": 0.6 }),
     element("circle", { cx: x(distance_m[i]), cy: y(place.mean_m), r: Math.min(4, 120 / places.length + 1.5), fill: colour }));
+    if (cut[i]) {
+      svg.append(element("circle", { class: "foot", cx: x(distance_m[i]), cy: y(cut[i].mean_m), r: Math.min(4, 120 / places.length + 1.5), fill: "none",
+        stroke: "#d02f30", "stroke-width": 1.5 }));
+    }
   });
   const hair = element("line", { class: "hair", y1: TOP, y2: HEIGHT - BOTTOM, visibility: "hidden" });
   svg.append(hair);
   const readout = document.createElement("p");
   readout.className = "fluxatlas-small";
-  const rest = "Metres moved back. Red clearly moved back, blue clearly forward, grey is too close to tell. Point at the chart to read values.";
+  const rest = "Metres moved back. Red clearly moved back, blue clearly forward, grey is too close to tell. Point at the chart to read values." +
+    (cut.some(Boolean) ? ` ${FOOT_KEY}` : "");
   readout.textContent = rest;
   svg.addEventListener("pointermove", (event) => {
     const box = svg.getBoundingClientRect();

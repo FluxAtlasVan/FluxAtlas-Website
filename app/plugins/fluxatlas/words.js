@@ -23,13 +23,37 @@ function finding(value, range, unit, [up, down, nothing]) {
 }
 
 export const retreatWords = ({ mean_m, range_m }, thing = "edge") => finding(mean_m, range_m, "m", [
-  (size) => `The ${thing} moved back ${size} m`, (size) => `The ${thing} moved forward ${size} m`, `No clear movement of the ${thing}`]);
+  (size) => `The ${thing} moved back ${size} m`, (size) => `The ${thing} moved forward ${size} m`, `No clear movement ${thing === "bank" ? "half way up the bank" : `of the ${thing}`}`]);
+
+// How the foot and the top of a high bank moved between two surveys: { foot, top, height_m, undercut }, or nothing.
+export function partsWords(parts) {
+  if (!parts) return "";
+  const part = ({ mean_m, range_m }) => `${mean_m < 0 ? "forward" : "back"} ${Math.abs(mean_m).toFixed(1)} ± ${range_m.toFixed(1)} m`;
+  return `Near the foot, a fifth of the way up, it moved ${part(parts.foot)}. Near the top, four fifths of the way up, ${part(parts.top)}.` +
+    (parts.undercut ? ` ${UNDERCUT}` : "");
+}
+const UNDERCUT = "The foot was cut back further than the top, so the bank is steeper now. The top may follow.";
+
+// The same for the report, as a finding of its own. Only when the foot was cut back.
+export const undercutFinding = (parts) => (parts?.undercut
+  ? [{ headline: `The foot of the bank moved back ${rounded(parts.foot.mean_m, parts.foot.range_m).value} m, further than the top`, detail: partsWords(parts) }] : []);
+
+// Now and then one place looks like this by chance, on 2 in 100 banks that never moved. So three are needed.
+const LEAST_UNDERCUT = 3;
+export function undercutPlaces({ parts = [], distance_m }) {
+  const cut = parts.flatMap((one, i) => (one?.undercut ? [i] : []));
+  if (cut.length < LEAST_UNDERCUT) return "";
+  const most = cut.reduce((best, i) => (parts[i].foot.mean_m > parts[best].foot.mean_m ? i : best));
+  const { mean_m, range_m } = parts[most].foot;
+  return ` At ${cut.length} of ${parts.filter(Boolean).length} places the foot was cut back further than the top, by up to ${mean_m.toFixed(1)} ± ${range_m.toFixed(1)} m, ` +
+    `${Math.round(distance_m[most])} m along the line. The bank is steeper there now, and the top may follow.`;
+}
 
 export const volumeWords = ({ net_m3, range_m3 }) => finding(net_m3, range_m3, "m³", [
   (size) => `${size} m³ of ground was gained`, (size) => `${size} m³ of ground was lost`, "No clear change in the amount of ground"]);
 
 // A length of bank measured every 10 m: { whole, length_m, distance_m, places, lines }. A place is missing where no bank was found.
-export function stretchWords({ whole, length_m, distance_m, places }) {
+export function stretchWords({ whole, length_m, distance_m, places, parts }) {
   const clear = (place) => place && Math.abs(place.mean_m) > place.range_m;
   const { headline, detail } = retreatWords(whole, "bank");
   const measured = places.filter(Boolean);
@@ -41,7 +65,7 @@ export function stretchWords({ whole, length_m, distance_m, places }) {
     headline: `${headline}${clear(whole) ? " on average" : ""}, along ${Math.round(length_m)} m`, detail,
     more: `It clearly moved back at ${back} of ${measured.length} places${forward ? `, and forward at ${forward}` : ""}.` +
       (most >= 0 ? ` The most was ${places[most].mean_m.toFixed(1)} ± ${places[most].range_m.toFixed(1)} m, ${Math.round(distance_m[most])} m along the line.` : "") +
-      (missing ? ` No bank was found on both dates at ${missing} more.` : ""),
+      (missing ? ` No bank was found on both dates at ${missing} more.` : "") + undercutPlaces({ parts, distance_m }),
   };
 }
 
@@ -51,10 +75,11 @@ export const patchyWords = (alone) => `Be careful: ${alone} other places look mo
 // Stretches of bank that the search found: { banks, looked, gone, alone, patchy }.
 // headline and more are for the report.
 export function movedFinding({ banks, looked, gone, alone, patchy }) {
+  const feet = banks.filter(({ foot }) => foot).length;
   return {
     headline: banks.length ? `${banks.length === 1 ? "One stretch of bank" : `${banks.length} stretches of bank`} clearly moved` : "No stretch of bank clearly moved",
     detail: `${looked} steep places within about 500 m were measured.`,
-    more: [gone >= 3 && `At ${gone} more places the later survey has no bank within reach. It may have moved over 15 m, or been dug away.`,
+    more: [feet && `At ${feet === 1 ? "one of them" : `${feet} of them`} it is the foot that was cut back, further than the top.`, gone >= 3 && `At ${gone} more places the later survey has no bank within reach. It may have moved over 15 m, or been dug away.`,
       patchy && patchyWords(alone)].filter(Boolean).join(" "),
   };
 }
@@ -66,15 +91,15 @@ export function movedWords(found) {
   return more ? `${some} ${more}` : some;
 }
 
-export const bankWords = ({ whole, most_m, length_m }) => {
+export const bankWords = ({ whole, most_m, length_m, foot }) => {
   const { value, range } = rounded(Math.abs(whole.mean_m), whole.range_m);
-  return `${whole.mean_m > 0 ? "Back" : "Forward"} ${value} ± ${range} m along about ${length_m} m, up to ${Math.abs(most_m).toFixed(1)} m`;
+  return `${foot ? "Foot cut back" : whole.mean_m > 0 ? "Back" : "Forward"} ${value} ± ${range} m along about ${length_m} m, up to ${Math.abs(most_m).toFixed(1)} m`;
 };
 
-export const movedCsv = (banks) => csv([["bank", "latitude", "longitude", "moved_back_m", "bank_average_m", "low_95", "high_95"],
-  ...banks.flatMap(({ whole, lines, moved_m }, i) => lines.map(([start, end], k) => {
+export const movedCsv = (banks) => csv([["bank", "latitude", "longitude", "moved_back_m", "bank_average_m", "low_95", "high_95", "measured"],
+  ...banks.flatMap(({ whole, lines, moved_m, foot }, i) => lines.map(([start, end], k) => {
     const [longitude, latitude] = [0, 1].map((axis) => Number(((start[axis] + end[axis]) / 2).toFixed(7)));
-    return [i + 1, latitude, longitude, moved_m[k], whole.mean_m, whole.mean_m - whole.range_m, whole.mean_m + whole.range_m];
+    return [i + 1, latitude, longitude, moved_m[k], whole.mean_m, whole.mean_m - whole.range_m, whole.mean_m + whole.range_m, foot ? "a fifth of the way up" : "half way up"];
   }))]);
 
 // Spreadsheets run text that starts with these, so it is quoted. Numbers are left alone.
@@ -90,8 +115,10 @@ export function numbersCsv({ day, baseline, baselineDay, checked, results: { vol
   const rows = [["item", "value", "low_95", "high_95", "unit", "note"],
     ["scan_date", day], ["baseline", baseline], ["baseline_date", baselineDay]];
   if (retreat && !retreat.no_edge) {
-    const { mean_m, range_m, least_m, most_m, profiles, missed } = retreat;
+    const { mean_m, range_m, least_m, most_m, profiles, missed, parts } = retreat;
     rows.push(["edge_moved_back", mean_m, mean_m - range_m, mean_m + range_m, "m", `average of ${profiles} profiles; ${missed} more had no edge`],
+      ...(parts ? [["foot", "a fifth of the way up"], ["top", "four fifths of the way up"]].map(([name, note]) =>
+        [`${name}_moved_back`, parts[name].mean_m, parts[name].mean_m - parts[name].range_m, parts[name].mean_m + parts[name].range_m, "m", note]) : []),
       ["edge_moved_back_least", least_m, , , "m", "smallest single profile"], ["edge_moved_back_most", most_m, , , "m", "largest single profile"]);
   }
   if (volume) {
@@ -109,12 +136,14 @@ export function numbersCsv({ day, baseline, baselineDay, checked, results: { vol
   return csv(rows);
 }
 
-export const stretchCsv = ({ distance_m, places, lines }) => csv([
-  ["distance_along_m", "latitude", "longitude", "moved_back_m", "low_95", "high_95", "note"],
+export const stretchCsv = ({ distance_m, places, lines, parts = [] }) => csv([
+  ["distance_along_m", "latitude", "longitude", "moved_back_m", "low_95", "high_95", "note",
+    "foot_moved_back_m", "foot_low_95", "foot_high_95", "top_moved_back_m", "top_low_95", "top_high_95"],
   ...places.map((place, i) => {
     const [longitude, latitude] = [0, 1].map((axis) => Number(((lines[i][0][axis] + lines[i][1][axis]) / 2).toFixed(7)));
     return [distance_m[i], latitude, longitude, ...(place ? [place.mean_m, place.mean_m - place.range_m, place.mean_m + place.range_m, ""]
-      : ["", "", "", "no bank found on both dates"])];
+      : ["", "", "", "no bank found on both dates"]),
+    ...["foot", "top"].flatMap((name) => { const one = parts[i]?.[name]; return one ? [one.mean_m, one.mean_m - one.range_m, one.mean_m + one.range_m] : ["", "", ""]; })];
   })]);
 
 export const sectionCsv = ({ distance_m, before_m, after_m }) => csv([["distance_m", "baseline_height_m", "scan_height_m"],

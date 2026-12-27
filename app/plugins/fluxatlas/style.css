@@ -1,3 +1,6 @@
+/* GeoLibre has no way to bring back a panel that was closed, and with it a visitor's work. Collapsing does the same and can be undone.
+   Matched by its icon, because GeoLibre translates the label. */
+aside:has(.fluxatlas) button:has(> svg.lucide-x) { display: none; }
 .fluxatlas { padding: 12px; font-size: 14px; line-height: 1.5; }
 .fluxatlas section { padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid rgb(128 128 128 / 0.3); }
 .fluxatlas h3 { font-weight: 600; margin-bottom: 6px; }
@@ -28,6 +31,13 @@
 .fluxatlas-start [aria-pressed="true"] { border-color: #2370cd; box-shadow: inset 0 0 0 1px #2370cd; background: rgb(35 112 205 / 0.1); }
 .fluxatlas:not([data-shows="scan"]) [data-for="scan"], .fluxatlas:not([data-shows="surveys"]) [data-for="surveys"], .fluxatlas:not([data-shows="shore"]) [data-for="shore"] { display: none; }
 [data-part="outcome"]:not(:has(progress:not([hidden]), [data-part="status"]:not(:empty), [data-part="result"]:not([hidden]))) { display: none; }
+.fluxatlas-find { display: flex; align-items: end; gap: 6px; } .fluxatlas-find label { flex: 1; }
+.fluxatlas-find input { display: block; width: 100%; margin-top: 4px; padding: 4px 8px; border: 1px solid rgb(128 128 128 / 0.6); border-radius: 4px; background: transparent; }
+.fluxatlas-find button { margin: 8px 0; }
+.fluxatlas-places button { padding: 2px 0; border: 0; text-align: left; text-decoration: underline; }
+/* GeoLibre tools that we do not use. Its own place search asks while someone types, which OpenStreetMap does not allow.
+   Ours is in find-place.js. scripts/build.mjs hides the rest. */
+[data-app-controls], aside > div:has(> div > input[role="combobox"]) { display: none; }
 /* GeoLibre's own card for an empty map. It offers things that are off here, such as asking an AI. */
 [data-testid="empty-canvas-launcher"] { display: none; }
 .fluxatlas-ramp { position: relative; height: 18px; border-radius: 3px; overflow: hidden; background: #fff; }

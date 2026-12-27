@@ -95,6 +95,11 @@ dd small { font-size: 0.62em; font-weight: 500; color: var(--soft); letter-spaci
 .history-steps input { flex: 1; min-width: 60px; height: 28px; accent-color: #fff; }
 .history-steps button { font: inherit; min-width: 62px; padding: 5px 12px; border: 1px solid rgb(255 255 255 / 0.4); border-radius: 6px; background: none; color: #fff; cursor: pointer; }
 .history-steps button:hover { background: rgb(255 255 255 / 0.16); }
+.find { position: relative; } .find > p { margin: 3px 4px 0; font-size: 11.5px; color: #cbd5de; text-shadow: 0 0 3px #000; } .find a { color: inherit; }
+.find-more { position: absolute; left: 0; width: min(320px, calc(100vw - 32px)); z-index: 4; border-radius: 8px; background: rgb(4 8 14 / 0.9); font-size: 14px; }
+.find-more p:not(:empty) { padding: 8px 14px; } .find-more ul { margin: 0; padding: 0; list-style: none; }
+.find-more button { width: 100%; padding: 8px 14px; border: 0; background: none; color: #fff; font: inherit; text-align: left; cursor: pointer; }
+.find-more button:hover { background: rgb(255 255 255 / 0.16); }
 #goto input { width: 190px; } #goto input::placeholder { color: #aab6c0; }
 #bearings { position: absolute; min-height: 44px; left: 14px; bottom: 44px; z-index: 2; display: flex; align-items: flex-end; gap: 10px; pointer-events: none; filter: drop-shadow(0 0 2px rgb(0 0 0 / 0.9)); }
 #bearings[hidden], .north[hidden] { display: none; }

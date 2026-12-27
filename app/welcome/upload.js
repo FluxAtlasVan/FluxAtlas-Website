@@ -1,7 +1,7 @@
 // The see-through panel over the globe, for comparing scans of the place in view. It only collects files.
 // The workbench loads behind it meanwhile, and does the work.
 const $ = (selector) => document.querySelector(selector);
-const isLas = ({ name }) => /\.las$/i.test(name);
+const isLas = ({ name }) => /\.la[sz]$/i.test(name);
 const isProject = ({ name }) => /\.fluxatlas$/i.test(name);
 const isSurvey = (files) => (files.length === 1 && /\.tiff?$/i.test(files[0].name)) ||
   (files.length === 2 && [/\.bin$/i, /\.hdr$/i].every((ending) => files.some(({ name }) => ending.test(name))));
@@ -32,7 +32,7 @@ export function uploadPanel({ prepare, open, workbenchOpen }) {
   const against = () => panel.querySelector("[name=against]:checked").value;
 
   function show(message = "") {
-    $("#upload-scan-name").textContent = scan?.name ?? "Drop a .las file here";
+    $("#upload-scan-name").textContent = scan?.name ?? "Drop a .las or .laz file here";
     $("#upload-scan-more").textContent = scan ? "Click to choose another" : "or anywhere on the map, or click to choose";
     $("#upload-earlier").hidden = against() !== "earlier";
     $("#upload-earlier-name").textContent = earlier.length ? earlier.map(({ name }) => name).join(" and ") : "Choose the earlier file";
@@ -42,7 +42,7 @@ export function uploadPanel({ prepare, open, workbenchOpen }) {
 
   function take(list) {
     const next = sorted([...list], scan);
-    if (!next) return show("Please use .las scans, a survey as GeoTIFF or .bin with .hdr, or a .fluxatlas project.");
+    if (!next) return show("Please use .las or .laz scans, a survey as GeoTIFF or .bin with .hdr, or a .fluxatlas project.");
     scan = next.scan;
     if (next.earlier) {
       earlier = next.earlier;
@@ -55,7 +55,7 @@ export function uploadPanel({ prepare, open, workbenchOpen }) {
     const [file] = target.files;
     target.value = ""; // so that the same file can be chosen again
     if (!file) return;
-    if (!isLas(file) && !isProject(file)) return show("Please choose a .las scan or a .fluxatlas project.");
+    if (!isLas(file) && !isProject(file)) return show("Please choose a .las or .laz scan or a .fluxatlas project.");
     scan = file;
     show();
   });
@@ -65,7 +65,7 @@ export function uploadPanel({ prepare, open, workbenchOpen }) {
     if (!files.length) return;
     const good = isSurvey(files) || (files.length === 1 && isLas(files[0]));
     if (good) earlier = files;
-    show(good ? "" : "Please choose one .las scan, one GeoTIFF, or a .bin with its .hdr.");
+    show(good ? "" : "Please choose one .las or .laz scan, one GeoTIFF, or a .bin with its .hdr.");
   });
   for (const choice of panel.querySelectorAll("[name=against]")) choice.addEventListener("change", () => show());
   $("#upload-open").addEventListener("click", () => {

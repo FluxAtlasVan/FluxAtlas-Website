@@ -16,7 +16,7 @@ const MIXED = "Mosaic of surveys (mixed dates)";
 
 // The search area is widened to whole hundredths of a degree (about 1 km), so a catalogue
 // does not learn the exact site. Reading the terrain itself does reveal it to within about 500 m.
-function blurred([west, south, east, north]) {
+export function blurred([west, south, east, north]) {
   const down = (v) => Math.floor(v * 100) / 100;
   const up = (v) => Math.ceil(v * 100) / 100;
   return [down(west), down(south), up(east), up(north)].map((v) => v.toFixed(2)).join(",");
@@ -36,7 +36,7 @@ async function ask(url, provider) {
     }
   }
 }
-const getJson = async (url, provider) => (await ask(url, provider)).json();
+export const getJson = async (url, provider) => (await ask(url, provider)).json();
 
 // Map services ------------------------------------------------------------------------------
 

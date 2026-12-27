@@ -5,22 +5,30 @@ Map positions are always (longitude, latitude).
 """
 import hashlib
 import io
+import tempfile
 from dataclasses import asdict, replace
+from datetime import date
 from pathlib import Path
 
 import laspy
 import numpy as np
-from fluxatlas_core import (AlignmentError, CheckedSurveys, Project, ProjectError, Retreat, Surface, align_and_check, along_bank,
-                            change_map, check_surveys, clearest_step, compare_3d, cross_section, drawn_twice, edge_history, edge_retreat, example,
-                            face_retreat, in_millimetres, moved_banks, open_project, prepare, same_baseline, save_project, slice_3d, surface_from_scan, volume_change)
+from fluxatlas_core import (AlignmentError, CheckedSurveys, Frame, Project, ProjectError, Retreat, Surface, align_and_check, along_bank,
+                            bluff_trend, change_map, check_surveys, clearest_step, compare_3d, cross_section, drawn_twice, edge_history, edge_retreat, example,
+                            face_parts, face_retreat, in_millimetres, moved_banks, open_project, prepare, same_baseline, save_project, slice_3d, surface_from_scan, volume_change)
+from fluxatlas_core.placing import UPRIGHT_DEG
+from fluxatlas_models import find_place, has_position, read_model, write_placed
 from fluxatlas_web import (METRES_PER_DEGREE, FileError, any_crs, degrees, joined, picture_for_map, read_baseline, read_scan,
                            scan_frame, survey_crs, survey_surface, terrain_crs, terrain_surface, thinning)
-from pyproj import CRS, Transformer
+from pyproj import CRS, Proj, Transformer
 from scipy.ndimage import distance_transform_edt
 
 SEARCH_MARGIN_M = 20.0  # the alignment looks up to 12 m away, and turns the scan
+LOOK_AROUND_M = 400.0  # each way from the middle of the map, for a scan that does not say where it is
 MAX_PICTURE = 1500  # pixels
 LEAST_CELL_M = 1.0  # two surveys are compared as if their cells were at least this large. Smaller ones take four times the memory
+# Satellite surveys of the Arctic (ArcticDEM strips) all lie on one grid. In a smaller square than this, too few line up.
+STRIPS_EPSG, STRIPS_CELL_M, STRIPS_HALF_M = 3413, 2.0, 1500.0
+LEAST_SEEN = 0.12  # of the square
 DRAWN_TWICE_COLOUR = 0xF4, 0x72, 0x30
 LOSS, NO_CHANGE, GAIN = (0xD0, 0x2F, 0x30), (0xEF, 0xEF, 0xEF), (0x23, 0x70, 0xCD)
 
@@ -29,6 +37,12 @@ def _same_level(one, other):
     """Whether two surveys measure height from levels that may be compared. NOAA's name covers the Great Lakes too, where the
     level differs from NAVD88 by the same amount all over a site. That is measured and removed."""
     return one == other or (one.startswith("NAVD88") and other.startswith("NAVD88"))
+
+
+def in_years(day) -> float:
+    """"2017-07-02" as 2017.5."""
+    day = date.fromisoformat(day)
+    return day.year + (day.timetuple().tm_yday - 1) / 365.25
 
 
 def shaded(heights, cell):
@@ -43,6 +57,8 @@ def shaded(heights, cell):
 class Session:
     def __init__(self):
         self.scan_path = None
+        self.folder = tempfile.TemporaryDirectory()  # for the placed scan. In the browser it is in memory
+        self.model = self.placed_words = None  # a scan that does not say where it is, and later how its place was found
         self.first_path = None  # the baseline's own file, when it is a phone scan
         self.pair = None  # both scans in full, for the 3D comparison
         self.baseline = None
@@ -53,12 +69,43 @@ class Session:
         self.site = []  # projects of one site that were opened together, in order of time
         self.sources = None  # from an opened project, whose original files are not here
         self.pictures = {}
+        self.strips = None  # satellite surveys around a bluff, kept for the next line there
 
     # Scan ---------------------------------------------------------------------------------
 
     def load_scan(self, path) -> dict:
-        self.scan_path = self.first_path = self.aligned = self.pair = None
+        self.scan_path = self.first_path = self.aligned = self.pair = self.model = self.placed_words = None
         self.site = []
+        if not has_position(path):
+            self.model = read_model(path)
+            self.wide_bounds = None
+            return dict(unplaced=True, points=len(self.model.points))
+        return self._show_scan(path)
+
+    def look_near(self, longitude, latitude) -> dict:
+        """Where on the map to look for a scan that does not say where it is."""
+        up = LOOK_AROUND_M / 111_195
+        across = up / np.cos(np.radians(latitude))
+        self.wide_bounds = [longitude - across, latitude - up, longitude + across, latitude + up]
+        return {}
+
+    def place_scan(self, on_progress=lambda fraction: None) -> dict:
+        """Finds where the scan belongs on the baseline, from the shape of the ground. It is then a scan like any other."""
+        if self.model is None or self.baseline is None:
+            raise FileError("Choose a scan and a baseline first.")
+        model = self.model
+        points, placed = find_place(model, self.baseline, on_progress)
+        path = str(Path(self.folder.name) / "placed.las")
+        write_placed(path, points, model.rgb, self.baseline.frame)
+        shown = self._show_scan(path)
+        self.model = None
+        self.placed_words = ("The scan's file did not say where it was made. Its place was found from the shape of the ground. "
+                             "Make sure on the map that it is the right place.")
+        if placed.lean_deg > UPRIGHT_DEG:
+            self.placed_words += (f" It was also levelled by {placed.lean_deg:.1f}° to match the baseline, so ground that tilted would not show.")
+        return shown | dict(unique=min(placed.unique, 99.0), lean_deg=placed.lean_deg if placed.lean_deg > UPRIGHT_DEG else 0.0)
+
+    def _show_scan(self, path) -> dict:
         frame = scan_frame(path)
         with laspy.open(path) as reader:
             total = reader.header.point_count
@@ -136,25 +183,25 @@ class Session:
 
     def terrain_window(self, epsg) -> list:
         """The area to read from a terrain file, in its own coordinates (west, south, east, north)."""
-        self._need_scan()
+        self._need_area()
         convert = Transformer.from_crs(4326, terrain_crs(epsg), always_xy=True)
         west, south, east, north = convert.transform_bounds(*self.wide_bounds)
         return [float(west - 3), float(south - 3), float(east + 3), float(north + 3)]
 
     def use_terrain(self, heights, rows, columns, west, north, cell, epsg, height_reference) -> dict:
-        self._need_scan()
+        self._need_area()
         grid = np.asarray(heights, np.float32).reshape(rows, columns)
         return self._set_baseline(terrain_surface(grid, west, north, cell, terrain_crs(epsg),
                                                   height_reference, self.wide_bounds))
 
     def scan_area(self) -> list:
         """The area that a public survey must cover: the scan, and the ground around it that the alignment looks at."""
-        self._need_scan()
+        self._need_area()
         return [float(v) for v in self.wide_bounds]
 
     def use_survey(self) -> dict:
         """A public survey that may be in degrees or in several files, just loaded as "later"."""
-        self._need_scan()
+        self._need_area()
         files = self.surveys["later"]
         self.new_surveys()
         self.datum = files[0]["crs"].geodetic_crs, files[0]["height_reference"]
@@ -162,11 +209,13 @@ class Session:
         return self._set_baseline(self._one_survey(files, self.wide_bounds, self._check_files(files) / 2))
 
     def use_grid_files(self, grid_path, header_path) -> dict:
-        self._need_scan()
+        if self.model is None:
+            self._need_scan()
         return self._set_baseline(read_baseline(grid_path, header_path))
 
     def use_first_scan(self, path) -> dict:
-        self._need_scan()
+        if self.model is None:
+            self._need_scan()
         scan = read_scan(path, scan_frame(path))
         result = self._set_baseline(surface_from_scan(scan), is_scan=True)
         self.first_path = path
@@ -236,6 +285,7 @@ class Session:
     def compare_surveys(self, bounds) -> dict:
         """Lines up the two surveys and, if they agree well enough, shows the change between them."""
         self.scan_path = self.first_path = self.baseline = self.aligned = self.pair = None
+        self.model = self.placed_words = None
         self.site = []
         surveys = self.surveys
         self.new_surveys()
@@ -253,6 +303,52 @@ class Session:
             result |= self._change_picture()
         return result
 
+    # Satellite surveys of an Arctic bluff -------------------------------------------------------
+
+    def start_bluff(self, path) -> dict:
+        """The square to download around a drawn line, on the grid that all strips share. ready: it is here already."""
+        ends = np.array(Transformer.from_crs(4326, STRIPS_EPSG, always_xy=True).transform(*np.array(path, float).T)).T
+        if self.strips and np.abs(ends - self.strips["middle"]).max() <= STRIPS_HALF_M / 2:
+            return dict(ready=True, window=None)
+        middle = np.round((ends.min(axis=0) + ends.max(axis=0)) / 2 / STRIPS_CELL_M) * STRIPS_CELL_M
+        self.strips = dict(middle=middle, days=[], surfaces=[], known={})
+        west, south = middle - STRIPS_HALF_M
+        return dict(ready=False, window=[float(v) for v in (west, south, west + 2 * STRIPS_HALF_M, south + 2 * STRIPS_HALF_M)])
+
+    def forget_strips(self) -> dict:
+        self.strips = None
+        return {}
+
+    def add_strip(self, day, heights, rows, columns, west, north, cell) -> dict:
+        """One strip, cut to the square. day is such as "2017-08-02". Strips that show almost nothing are left out."""
+        middle_east, middle_north = self.strips["middle"]
+        right, down = ((west - middle_east + STRIPS_HALF_M) / STRIPS_CELL_M, (middle_north + STRIPS_HALF_M - north) / STRIPS_CELL_M)
+        size = round(2 * STRIPS_HALF_M / STRIPS_CELL_M)
+        if cell != STRIPS_CELL_M or right != round(right) or down != round(down) or min(right, down) < 0 or max(right + columns, down + rows) > size:
+            raise FileError("This strip is on another grid.")
+        whole = np.full((size, size), np.nan, np.float32)
+        whole[round(down):round(down) + rows, round(right):round(right) + columns] = np.array(heights, np.float32).reshape(rows, columns)
+        whole[np.abs(whole) > 9000] = np.nan
+        if np.isfinite(whole).mean() >= LEAST_SEEN:
+            frame = Frame(CRS.from_epsg(STRIPS_EPSG).to_wkt(), float(middle_east), float(middle_north))
+            self.strips["surfaces"].append(Surface(whole, -STRIPS_HALF_M, STRIPS_HALF_M, STRIPS_CELL_M, frame, "WGS84 ellipsoid"))
+            self.strips["days"].append(day)
+        return {}
+
+    def bluff_trend(self, path, on_progress=lambda fraction: None) -> dict:
+        """How fast the bluff along a drawn line moved, in true metres."""
+        surfaces, days, middle = self.strips["surfaces"], self.strips["days"], self.strips["middle"]
+        longitude, latitude = Transformer.from_crs(STRIPS_EPSG, 4326, always_xy=True).transform(*middle)
+        stretch = Proj(CRS.from_epsg(STRIPS_EPSG)).get_factors(longitude, latitude).meridional_scale
+        local = np.array(Transformer.from_crs(4326, STRIPS_EPSG, always_xy=True).transform(*np.array(path, float).T)).T - middle
+        found = bluff_trend(surfaces, [in_years(day) for day in days], local, 1 / stretch, self.strips["known"], on_progress)
+        frame = surfaces[0].frame
+        ends = np.array(found.lines).reshape(-1, 2) + (frame.origin_east, frame.origin_north)
+        back = np.column_stack(Transformer.from_crs(STRIPS_EPSG, 4326, always_xy=True).transform(*ends.T))
+        return dict(rate_m=found.rate_m, range_m=found.range_m, scatter_m=found.scatter_m, places=found.places, speeds_m=list(found.speeds_m),
+                    days=[days[i] for i in found.used], moved_m=list(found.moved_m), surveys=len(days),
+                    lines=back.reshape(-1, 2, 2).tolist(), left_out=[[days[i], why] for i, why in found.left_out])
+
     # Alignment ----------------------------------------------------------------------------
 
     def align(self, areas, on_progress=lambda fraction: None) -> dict:
@@ -266,7 +362,7 @@ class Session:
         self.sources = None
         checked = align_and_check(scan, self.baseline, stable, self.baseline_is_scan, on_progress)
         # The report and a saved project carry these too.
-        checked = replace(checked, cautions=(*checked.cautions, *filter(None, (self.scan_warning, self.first_warning))))
+        checked = replace(checked, cautions=(*checked.cautions, *filter(None, (self.placed_words, self.scan_warning, self.first_warning))))
         result = self._describe(checked)
         if checked.passed:
             self.aligned = *prepare(scan, self.baseline, checked), checked
@@ -331,7 +427,16 @@ class Session:
             result = asdict(edge_retreat(*self.aligned, start, end))
         except AlignmentError as error:
             result = dict(no_edge=str(error))  # the heights are still worth showing
+        if isinstance(self.aligned[2], CheckedSurveys) and "no_edge" not in result:
+            try:
+                result["parts"] = self._parts(face_parts(*self.aligned, start, end))
+            except AlignmentError as error:
+                result["no_parts"] = str(error)
         return dict(section=self._section(start, end), **result)
+
+    @staticmethod
+    def _parts(parts) -> dict | None:
+        return parts and dict(asdict(parts), undercut=bool(parts.undercut))
 
     def measure_another(self, line, bounds) -> dict:
         """Movement on a drawn line from the earlier survey to one more, whose files were just loaded as "later"."""
@@ -361,7 +466,7 @@ class Session:
             raise FileError("Finding banks needs two public surveys.")
         found = moved_banks(*self.aligned)
         return dict(looked=found.looked, gone=found.gone, alone=found.alone, patchy=found.patchy, banks=[
-            dict(whole=asdict(bank.whole), most_m=bank.most_m, length_m=bank.length_m, moved_m=[moved for *_, moved in bank.places],
+            dict(foot=bank.foot, whole=asdict(bank.whole), most_m=bank.most_m, length_m=bank.length_m, moved_m=[moved for *_, moved in bank.places],
                  lines=self._lines_in_degrees([ends for *ends, _ in bank.places])) for bank in found.banks])
 
     def _lines_in_degrees(self, lines) -> list:
@@ -376,7 +481,7 @@ class Session:
             raise FileError("Following a bank needs two public surveys.")
         found = along_bank(*self.aligned, self._local(path))
         return dict(whole=asdict(found.whole), length_m=found.length_m, distance_m=list(found.distance_m),
-                    places=[place and asdict(place) for place in found.places], lines=self._lines_in_degrees(found.lines))
+                    places=[place and asdict(place) for place in found.places], parts=[self._parts(one) for one in found.parts], lines=self._lines_in_degrees(found.lines))
 
     def _section(self, start, end) -> dict:
         section = asdict(cross_section(*self.aligned, start, end))
@@ -496,6 +601,7 @@ class Session:
 
     def _show(self, project) -> dict:
         self.scan_path = self.first_path = self.baseline = self.pair = None
+        self.model = self.placed_words = None
         self.site = []
         self.aligned = project.scan, project.baseline, project.checked
         self.sources = project.sources
@@ -516,6 +622,13 @@ class Session:
     def _need_scan(self):
         if self.scan_path is None:
             raise FileError("Choose a scan first.")
+
+    def _need_area(self):
+        """A baseline can be chosen once it is known where to look."""
+        if self.model is None:
+            self._need_scan()
+        elif self.wide_bounds is None:
+            raise FileError("Zoom in on the map to where the scan was made first.")
 
     def _need_alignment(self):
         if self.aligned is None:

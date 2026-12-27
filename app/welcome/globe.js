@@ -8,6 +8,7 @@ import { pictureHistory } from "./history.js";
 import { shorelines } from "./shorelines.js";
 import { yearsWithHeights } from "./lidar.js";
 import { setsAt, usCoastSets } from "../plugins/fluxatlas/us-coast.js";
+import { placeSearch } from "../plugins/fluxatlas/find-place.js";
 import { waterNear, waterTile } from "../plugins/fluxatlas/water.js";
 import { uploadPanel } from "./upload.js";
 
@@ -259,20 +260,11 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
     const [[west, north], , [east, south]] = (heights[stop] ?? delta).corners;
     if (lng < west || lng > east || lat < south || lat > north) showStop(null);
   });
-  $("#goto").addEventListener("submit", (event) => {
-    event.preventDefault();
-    const box = event.target.elements.where;
-    const [latitude, longitude, ...rest] = box.value.split(/[\s,]+/).filter(Boolean).map(Number);
-    const good = !rest.length && Math.abs(latitude) <= 85 && Math.abs(longitude) <= 180;
-    box.setCustomValidity(good ? "" : "Use latitude, then longitude, like 46.50, -63.42");
-    if (good) {
-      showStop(null);
-      go({ center: [longitude, latitude], zoom: 14.5 });
-    } else {
-      box.reportValidity();
-    }
-  });
-  $("#goto input").addEventListener("input", ({ target }) => target.setCustomValidity(""));
+  placeSearch($("#goto"), { message: $("#goto-message"), list: $("#goto-list"), go: ({ center, bounds }) => {
+    showStop(null);
+    const zoom = bounds ? map.cameraForBounds(bounds, { padding: 40, maxZoom: 14.5 })?.zoom : 14.5;
+    go({ center, zoom: zoom ?? 11 });
+  } });
 
   // What exists at the crosshair ------------------------------------------------------------
 

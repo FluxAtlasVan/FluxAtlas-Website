@@ -3,8 +3,10 @@
 // Out: { id, progress, stage } while working, then { id, result } or { id, error }.
 // A result of { refused } means the step cannot be done, with the reason to show.
 import { loadPyodide } from "./pyodide/pyodide.mjs";
+import { EPSG as ARCTIC, SOUTHERNMOST, findStrips } from "./arctic-strips.js";
 import { perYear } from "./history.js";
 import { readImage } from "./image.js";
+import { unpacked } from "./laz.js";
 import { nzPosition } from "./nz-lidar.js";
 import { GROUND, pieces, searchTerrain, withNeighbours } from "./providers.js";
 import { hasHeights, readTerrain } from "./terrain.js";
@@ -126,15 +128,41 @@ async function loadSurveys(surveys, bounds, report) {
   }
 }
 
+// Downloads the strips around a bluff and hands each to Python as it comes, because all of them at once would fill the memory.
+async function loadStrips(strips, window, report) {
+  let [done, failed] = [0, 0];
+  const queue = [...strips];
+  const work = async () => {
+    for (let strip = queue.shift(); strip; strip = queue.shift()) {
+      try {
+        const [ground, mask] = await Promise.all([strip.dem, strip.mask].map((url) => readTerrain({ url }, () => window)));
+        if (!ground.refused && !mask.refused) {
+          if (ground.epsg !== ARCTIC || ["rows", "columns", "west", "north", "cell"].some((key) => ground[key] !== mask[key])) throw new Error("does not match its mask");
+          // 0 is good ground. The rest is water, cloud or the ragged edge of a photo.
+          for (let i = 0; i < mask.heights.length; i++) if (mask.heights[i] !== 0) ground.heights[i] = NaN;
+          call("add_strip", strip.day, ground.heights, ground.rows, ground.columns, ground.west, ground.north, ground.cell);
+        }
+      } catch { failed++; }
+      report(++done / strips.length);
+    }
+  };
+  await Promise.all([work(), work(), work()]);
+  return failed;
+}
+
 const commands = {
   async loadScan({ file }) {
     originals = {};
-    remember("scan", [[file.name, "/files/scan/scan.las"]]);
-    return withPicture(call("load_scan", `${mount("scan", { "scan.las": file })}/scan.las`));
+    const { las, refused } = await unpacked(file);
+    if (refused) return { refused };
+    remember("scan", [[file.name, "/files/scan/original"]]);
+    return withPicture(call("load_scan", `${mount("scan", { "scan.las": las, original: file })}/scan.las`));
   },
   async firstScan({ file }) {
-    remember("baseline", [[file.name, "/files/first/scan.las"]]);
-    return withPicture(call("use_first_scan", `${mount("first", { "scan.las": file })}/scan.las`));
+    const { las, refused } = await unpacked(file);
+    if (refused) return { refused };
+    remember("baseline", [[file.name, "/files/first/original"]]);
+    return withPicture(call("use_first_scan", `${mount("first", { "scan.las": las, original: file })}/scan.las`));
   },
   async gridFiles({ grid, header }) {
     remember("baseline", [[grid.name, "/files/grid/grid.bin"], [header.name, "/files/grid/grid.hdr"]]);
@@ -167,6 +195,9 @@ const commands = {
     const sources = [...once(found.sources.filter((_, i) => useful[i])), ...await withHeights(coast.sources, spotIn(place))];
     return { sources, asked: [...found.asked, ...(coast.asked ? ["NOAA"] : [])], failed: [...found.failed, ...(coast.failed ? ["NOAA"] : [])] };
   },
+  // For a scan that does not say where it is: where on the map to look for it, and then looking.
+  lookNear: ({ place }) => call("look_near", ...place),
+  placeScan: (_, report) => withPicture(call("place_scan", report)),
   // source is a File, or one of the sources that search returned.
   async terrain({ source }, report) {
     if (source.files) { // one survey in several files, or in degrees
@@ -218,6 +249,22 @@ const commands = {
     const years = perYear(answers);
     const measured = years.filter(({ refused }) => !refused).map(({ source, ...found }) => found);
     return { years, ...call("clearest_step", measured) };
+  },
+  // How fast the bluff along a line moves, from all satellite surveys of the place.
+  async bluff({ path }, report) {
+    const [longitude, latitude] = path[Math.floor(path.length / 2)];
+    if (latitude < SOUTHERNMOST) return { refused: "These satellite surveys cover only the far north." };
+    const { ready, window } = call("start_bluff", path);
+    if (!ready) {
+      const strips = await findStrips([longitude, latitude]);
+      if (!strips.length) return { refused: "No satellite survey shows this place in summer." };
+      const failed = await loadStrips(strips, window, (done) => report(0.6 * done));
+      if (failed > strips.length / 4) {
+        call("forget_strips");
+        return { refused: `${failed} of ${strips.length} satellite surveys could not be downloaded. Try again later.` };
+      }
+    }
+    return call("bluff_trend", path, (done) => report(0.6 + 0.4 * done));
   },
   align: ({ areas }, report) => withPicture(call("align", areas, report)),
   volume: ({ area }) => call("volume", area),

@@ -31,6 +31,9 @@ ALIKE_M = 5.0  # neighbouring profiles go wrong together, so 10 m of bank counts
 RANGE_95 = 2.0
 PLACES_APART_M, MAX_PLACES = 10.0, 150
 REACH_HIGH_M, REACH_LOW_M = 20.0, 15.0
+REACH_MOST_M, STILL_SLOPE = 60.0, 0.3  # a wide face is followed further, for as long as the ground is this steep
+FOOT, MIDDLE, TOP = 0.2, 0.5, 0.8  # shares of the height of a bank
+MIN_HIGH_BANK_M = 5.0  # so that the foot and the top are measured a metre or more from the flat ground
 MAX_UP_SPREAD_M = 0.2
 SAME_M, MAX_SAME = 0.01, 0.45  # separate flights agreed to 1 cm on 29% of the ground at most, one flight sold twice on 58% or more
 LOWEST_M = 1.0
@@ -87,6 +90,51 @@ def _offset(difference, slope_east, slope_north, usable):
     return found, scale * np.sqrt(np.diag(np.linalg.inv(normal)))
 
 
+def _same_texture(one, other):
+    """How much of the slopes in a square is the same in both surveys, in the direction where that is least.
+
+    1 is all, and 0 is none. On flat land the slopes are only noise. Noise does not move with the ground, so such a square
+    says firmly that the surveys line up, wherever they are.
+    """
+    one, other = one - one.mean(axis=0), other - other.mean(axis=0)
+    shared, all_of_it = one.T @ other, (one.T @ one + other.T @ other) / 2
+    if np.linalg.cond(all_of_it) > 1e8:
+        return 0.0
+    return float(np.linalg.eigvals(np.linalg.solve(all_of_it, (shared + shared.T) / 2)).real.min())
+
+
+def square_offsets(earlier: Surface, later: Surface, most_error_m: float, least_texture: float | None = None):
+    """How far each 100 m square of the later survey sits east, north and up from the earlier one.
+
+    Returns the squares whose own offset is certain enough, which cells can be compared, and the share of ground in both.
+    least_texture leaves out squares where the surveys do not show the same uneven ground. It needs surveys that already
+    lie within a few metres of each other.
+    """
+    cell = earlier.cell_size
+    before, after = earlier.heights.astype(float), later.heights.astype(float)
+    known = np.isfinite(after - before)
+    smooth_before, smooth_after = _smooth(before, SMOOTH_M / cell), _smooth(after, SMOOTH_M / cell)
+    difference = smooth_after - smooth_before
+    down, slope_east = np.gradient((smooth_before + smooth_after) / 2, cell)
+    usable = np.isfinite(difference + down + slope_east) & ~_low(before) & ~_low(after)
+    shared = float(known.sum() / max(1, min(np.isfinite(before).sum(), np.isfinite(after).sum())))
+    if shared < MIN_SHARED:
+        raise AlignmentError("The two surveys share too little ground here.")
+
+    if least_texture is not None:
+        slopes = [np.dstack(np.gradient(smooth, cell)) for smooth in (smooth_before, smooth_after)]
+    side, found = int(SQUARE_M / cell), []
+    for top in range(0, before.shape[0] - side + 1, side):
+        for left in range(0, before.shape[1] - side + 1, side):
+            here = np.s_[top:top + side, left:left + side]
+            answer = _offset(difference[here], slope_east[here], -down[here], usable[here])
+            if answer is None or np.hypot(*answer[1][:2]) >= most_error_m:
+                continue
+            if least_texture is None or _same_texture(*(slope[here][usable[here]] for slope in slopes)) >= least_texture:
+                found.append(answer[0])
+    return np.array(found).reshape(-1, 3), usable, shared
+
+
 def check_surveys(earlier: Surface, later: Surface, source_cell_m: float) -> CheckedSurveys:
     """Line the later survey up with the earlier one and say whether they agree well enough to measure change.
 
@@ -100,27 +148,11 @@ def check_surveys(earlier: Surface, later: Surface, source_cell_m: float) -> Che
         raise AlignmentError(f"The surveys measure height from different levels ({earlier.height_reference} and "
                              f"{later.height_reference}), so they cannot be compared.")
     cell = earlier.cell_size
-    before, after = earlier.heights.astype(float), later.heights.astype(float)
-    known = np.isfinite(after - before)
-    smooth_before, smooth_after = _smooth(before, SMOOTH_M / cell), _smooth(after, SMOOTH_M / cell)
-    difference = smooth_after - smooth_before
-    down, slope_east = np.gradient((smooth_before + smooth_after) / 2, cell)
-    usable = np.isfinite(difference + down + slope_east) & ~_low(before) & ~_low(after)
-    shared = float(known.sum() / max(1, min(np.isfinite(before).sum(), np.isfinite(after).sum())))
-    if shared < MIN_SHARED:
-        raise AlignmentError("The two surveys share too little ground here.")
-
-    side, found = int(SQUARE_M / cell), []
-    for top in range(0, before.shape[0] - side + 1, side):
-        for left in range(0, before.shape[1] - side + 1, side):
-            here = np.s_[top:top + side, left:left + side]
-            answer = _offset(difference[here], slope_east[here], -down[here], usable[here])
-            if answer is not None and np.hypot(*answer[1][:2]) < MAX_SQUARE_ERROR_M:
-                found.append(answer[0])
+    found, usable, shared = square_offsets(earlier, later, MAX_SQUARE_ERROR_M)
     if len(found) < MIN_SQUARES:
         raise AlignmentError(f"Only {len(found)} of the 100 m squares here have enough uneven, unchanged ground to check that "
                              f"the two surveys line up. At least {MIN_SQUARES} are needed. Look at a wider area.")
-    found = np.array(found)
+    before, after = earlier.heights.astype(float), later.heights.astype(float)
     middle = np.median(found, axis=0)
     # Squares take turns, so that each half is checked against the other.
     held_out = float(np.hypot(*(np.median(found[::2], axis=0) - np.median(found[1::2], axis=0))[:2]))
@@ -183,7 +215,7 @@ def _falls_below(heights, levels):
 class _Profiles:
     """Where the face of the bank lies on both dates, on parallel profiles 0.5 m apart over width_m."""
 
-    def __init__(self, later, earlier, checked, start, end, width_m):
+    def __init__(self, later, earlier, checked, start, end, width_m, with_parts=False):
         start, end = np.asarray(start, float), np.asarray(end, float)
         length = float(np.hypot(*(end - start)))
         if length < 4:
@@ -199,16 +231,47 @@ class _Profiles:
             shift = (pose.d_east, pose.d_north, pose.d_up) if pose else (0, 0, 0)
             return surface.heights_at((east - shift[0]).ravel(), (north - shift[1]).ravel()).reshape(east.shape) + shift[2]
 
-        before = heights(earlier)
-        low = np.where(np.isfinite(before), before, np.inf).min(axis=1)
-        levels = np.where(before[:, 0] - low >= MIN_BANK_M, (before[:, 0] + low) / 2, np.nan)
-        was = _falls_below(before, levels)
-        self.retreat = was - _falls_below(heights(later, checked.fit.pose), levels)
+        self.before = heights(earlier)
+        after = heights(later, checked.fit.pose)
+        low = np.where(np.isfinite(self.before), self.before, np.inf).min(axis=1)
+        self.high = self.before[:, 0] - low
+        levels = {share: np.where(self.high >= MIN_BANK_M, low + share * self.high, np.nan)
+                  for share in ((MIDDLE, FOOT, TOP) if with_parts else (MIDDLE,))}
+        was = {share: _falls_below(self.before, level) for share, level in levels.items()}
+        self.retreat = was[MIDDLE] - _falls_below(after, levels[MIDDLE])
         self.found = np.isfinite(self.retreat)
         self.enough = self.found.sum() >= count / 2
-        self.was_there = np.isfinite(was).sum() >= count / 2
+        self.was_there = np.isfinite(was[MIDDLE]).sum() >= count / 2
         # The same profiles under each of the other positions that the surveys may have.
-        self.repeats = [was - _falls_below(heights(later, pose), levels) for pose in checked.redrawn_poses] if self.enough else []
+        repeats = {share: [] for share in levels}
+        for pose in checked.redrawn_poses if self.enough else ():
+            again = heights(later, pose)
+            for share, level in levels.items():
+                repeats[share].append(was[share] - _falls_below(again, level))
+        self.repeats = repeats[MIDDLE]
+        self.parts = {}
+        for share in (FOOT, TOP) if with_parts and self.enough else ():
+            retreat = was[share] - _falls_below(after, levels[share])
+            found = np.isfinite(retreat)
+            if found.sum() >= count / 2:
+                self.parts[share] = _AtHeight(retreat, found, repeats[share])
+
+    def ends_on_the_slope(self) -> str:
+        """Which end of the line is still on the slope: "starts", "ends" or "". Then the top or the foot is not on the line."""
+        line, three = np.median(self.before, axis=0), int(3 / PROFILE_STEP_M)
+        steep = 3 * STILL_SLOPE
+        if line[-1 - three] - line[-1] > steep:
+            return "ends"
+        return "starts" if line[0] - line[three] > steep else ""
+
+
+@dataclass(frozen=True)
+class _AtHeight:
+    """Movement on parallel profiles at one share of the height of the bank."""
+
+    retreat: np.ndarray
+    found: np.ndarray
+    repeats: list
 
 
 def _together(parts, source_cell_m) -> Retreat:
@@ -244,6 +307,49 @@ def face_retreat(later: Surface, earlier: Surface, checked: CheckedSurveys, star
     return _together([profiles], checked.source_cell_m)
 
 
+@dataclass(frozen=True)
+class Parts:
+    """Movement low and high on the face of a bank. Waves cut the foot first, and the top follows later."""
+
+    foot: Retreat  # a fifth of the way up
+    top: Retreat  # four fifths of the way up
+    height_m: float
+
+    @property
+    def undercut(self) -> bool:
+        """The foot clearly moved back, and clearly more than the top."""
+        return (self.foot.mean_m > self.foot.range_m
+                and self.foot.mean_m - self.top.mean_m > np.hypot(self.foot.range_m, self.top.range_m))
+
+
+def _parts(profiles, source_cell_m) -> Parts | None:
+    height = float(np.median(profiles.high))
+    if len(profiles.parts) < 2 or not height >= MIN_HIGH_BANK_M:
+        return None
+    try:
+        foot, top = (_together([profiles.parts[share]], source_cell_m) for share in (FOOT, TOP))
+    except AlignmentError:
+        return None
+    return Parts(foot, top, height)
+
+
+def face_parts(later: Surface, earlier: Surface, checked: CheckedSurveys, start, end, width_m=10.0) -> Parts | None:
+    """How far the foot and the top of a bank moved, on the line of face_retreat. None when the bank is under 5 m high.
+
+    On a high bluff the middle can stand still for years while waves cut the foot away.
+    """
+    profiles = _Profiles(Sampler(later), Sampler(earlier), checked, start, end, width_m, with_parts=True)
+    if np.median(profiles.high) < MIN_HIGH_BANK_M:
+        return None
+    if wrong := profiles.ends_on_the_slope():
+        raise AlignmentError(f"The line {wrong} on the slope, so the foot and the top were not measured. Draw it from the flat ground "
+                             "above the bank to the flat ground below it.")
+    found = _parts(profiles, checked.source_cell_m)
+    if found is None:
+        raise AlignmentError("The foot or the top of the bank was not found on both dates.")
+    return found
+
+
 def clearest_step(history: list[Retreat]) -> tuple[int, float, float] | None:
     """The largest movement between one survey and the next that stands out: (which, metres, range), or None.
 
@@ -272,12 +378,24 @@ class Stretch:
     distance_m: tuple[float, ...]  # along the drawn line, to the middle of each place
     places: tuple[Retreat | None, ...]  # None where the bank was not found on both dates
     lines: tuple[tuple[tuple[float, float], tuple[float, float]], ...]  # where each was measured, high ground first
+    parts: tuple[Parts | None, ...]  # None as in face_parts, or where the foot or the top was not found
+
+
+def _to_level(ground: Sampler, at, way, reach_m, sign) -> float:
+    """How far to go from a place so that the line ends on level ground, or where ground is unknown. sign is 1 downhill and -1 uphill."""
+    while reach_m < REACH_MOST_M:
+        behind, here, ahead = sign * ground.heights_at(*(at + np.array([[reach_m - 3], [reach_m], [reach_m + 5]]) * way).T)
+        if not np.isfinite(ahead) or not max((behind - here) / 3, (here - ahead) / 5) > STILL_SLOPE:
+            break
+        reach_m += 5
+    return reach_m
 
 
 def along_bank(later: Surface, earlier: Surface, checked: CheckedSurveys, path) -> Stretch:
     """How far the face of a bank moved, every 10 m along a line drawn roughly along it.
 
-    Each place is measured square to the drawn line, from 20 m on the high side to 15 m on the low side.
+    Each place is measured square to the drawn line, from 20 m on the high side to 15 m on the low side, or further
+    when that is still on the slope.
     """
     if not checked.passed:
         raise AlignmentError("These surveys were refused, so change cannot be measured from them.")
@@ -296,7 +414,7 @@ def along_bank(later: Surface, earlier: Surface, checked: CheckedSurveys, path) 
 
     before, after = Sampler(earlier), Sampler(later)
     distances = (np.arange(count) + 0.5) * total / count
-    parts, lines, places = [], [], []
+    measured, lines, places, parts = [], [], [], []
     for distance in distances:
         # The direction over 20 m, so that a small wobble in the drawing does not turn the measuring line.
         ahead = at(min(total, distance + PLACES_APART_M)) - at(max(0, distance - PLACES_APART_M))
@@ -306,19 +424,21 @@ def along_bank(later: Surface, earlier: Surface, checked: CheckedSurveys, path) 
         sides = [before.heights_at(*(middle + side * out[:, None] * square).T) for side in (1, -1)]
         means = [np.nanmean(side) if np.isfinite(side).any() else np.inf for side in sides]
         down = square if means[0] < means[1] else -square
-        start, end = middle - REACH_HIGH_M * down, middle + REACH_LOW_M * down
-        profiles = _Profiles(after, before, checked, start, end, total / count - PROFILES_APART_M)
+        start = middle - _to_level(before, middle, -down, REACH_HIGH_M, -1) * down
+        end = middle + _to_level(before, middle, down, REACH_LOW_M, 1) * down
+        profiles = _Profiles(after, before, checked, start, end, total / count - PROFILES_APART_M, with_parts=True)
         answer = None
         if profiles.enough:
             try:
                 answer = _together([profiles], checked.source_cell_m)
-                parts.append(profiles)
+                measured.append(profiles)
             except AlignmentError:
                 pass
         places.append(answer)
+        parts.append(None if answer is None or profiles.ends_on_the_slope() else _parts(profiles, checked.source_cell_m))
         lines.append((tuple(map(float, start)), tuple(map(float, end))))
-    if len(parts) < max(2, count / 2):
-        raise AlignmentError(f"The bank was found on both dates at only {len(parts)} of {count} places. Follow the middle of the bank "
+    if len(measured) < max(2, count / 2):
+        raise AlignmentError(f"The bank was found on both dates at only {len(measured)} of {count} places. Follow the middle of the bank "
                              f"more closely. It must be at least {MIN_BANK_M} m high.")
-    return Stretch(whole=_together(parts, checked.source_cell_m), length_m=total, distance_m=tuple(map(float, distances)),
-                   places=tuple(places), lines=tuple(lines))
+    return Stretch(whole=_together(measured, checked.source_cell_m), length_m=total, distance_m=tuple(map(float, distances)),
+                   places=tuple(places), lines=tuple(lines), parts=tuple(parts))

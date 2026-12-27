@@ -1,6 +1,7 @@
 {
   "version": 1,
   "capabilities": [],
+  "interface": { "enabled": true, "lock": true, "hiddenMenuItems": ["controls.search", "controls.reverseGeocode", "controls.directions"] },
   "plugins": { "registryUrl": "fluxatlas-registry.json", "sideload": false, "openPanel": "fluxatlas" },
   "basemaps": { "regional": false },
   "sharing": { "shareUrl": "off" },

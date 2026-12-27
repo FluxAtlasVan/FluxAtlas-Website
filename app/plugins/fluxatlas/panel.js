@@ -5,12 +5,16 @@ import { download, openReport } from "./report.js";
 import { drawSection, drawSlice, drawStretch, stretchColour } from "./section.js";
 import { PHOTO_LAYERS, PHOTO_SOURCES, photosAt } from "./photos.js";
 import { SHORE_PANEL, ShorePanel } from "./shore-panel.js";
+import { BLUFF_PANEL, BluffPanel } from "./bluff-panel.js";
 import { drawHistory, historyCsv, historyFile, historyWords, siteBaseline } from "./history.js";
 import { PAIR_PANEL, SurveyPair, rateWords, surveyName } from "./survey-pair.js";
 import { MAP_LAYERS, MAP_SOURCES, depthTile, reliefTile, structuresIn } from "./surroundings.js";
+import { placeSearch } from "./find-place.js";
 import { openView } from "./view3d.js";
 import { waterTile } from "./water.js";
-import { bankWords, comparisonWords, distanceWords, EMAIL, movedCsv, movedWords, refusalEmail, stretchCsv, stretchWords } from "./words.js";
+import { bankWords, comparisonWords, distanceWords, EMAIL, movedCsv, movedWords, partsWords, refusalEmail, rounded, stretchCsv, stretchWords } from "./words.js";
+
+const CLOSE_ENOUGH = 13; // zoom
 
 const PANEL = `
   <div class="fluxatlas">
@@ -22,6 +26,13 @@ const PANEL = `
         <button type="button" data-start="surveys"><strong>No scan</strong>Compare two public surveys of a place</button>
         <button type="button" data-start="shore"><strong>Only a place</strong>See its shoreline over the years</button>
       </div>
+      <form class="fluxatlas-find" data-part="find-place">
+        <label>Go to a place <input name="place" type="search" placeholder="Tofino, or 49.15, -125.91" autocomplete="off"></label>
+        <button type="submit">Go</button>
+      </form>
+      <p class="fluxatlas-small">Powered by <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></p>
+      <p data-part="place-message" role="status"></p>
+      <ul class="fluxatlas-places" data-part="place-list"></ul>
       <details data-part="saved">
         <summary>Or a saved project</summary>
         <label>FluxAtlas files <input name="project" type="file" accept=".fluxatlas" multiple></label>
@@ -68,13 +79,20 @@ const PANEL = `
       </details>
       </details>
     </section>
-${SHORE_PANEL}${PAIR_PANEL}
+${SHORE_PANEL}${PAIR_PANEL}${BLUFF_PANEL}
     <section data-for="scan">
       <h3>1. Scan</h3>
-      <label>Georeferenced LAS file <input name="scan" type="file" accept=".las"></label>
+      <label>Scan (.las, .laz), or a model (.ply, .obj) in metres <input name="scan" type="file" accept=".las,.laz,.ply,.obj"></label>
       <p class="fluxatlas-small">The scan stays on this computer. The background maps come from outside, so their providers can see which
         area you look at. To keep a place private, untick everything under Background maps first.</p>
       <p data-part="scan-info"></p>
+      <div class="fluxatlas-warning" data-part="unplaced" hidden>
+        <p>This file does not say where it was made. FluxAtlas can look for its place by the shape of the ground:</p>
+        <ol><li>On the map, zoom in to where it was scanned. Within 300 m is enough.</li>
+          <li>Choose a baseline below.</li>
+          <li>Press “Find where it belongs”.</li></ol>
+      </div>
+      <p data-part="placed" hidden></p>
       <p class="fluxatlas-warning" data-part="scan-twice" hidden></p>
       <label>Day it was scanned <input name="scan-date" type="date"></label>
     </section>
@@ -83,8 +101,8 @@ ${SHORE_PANEL}${PAIR_PANEL}
       <h3>2. Baseline</h3>
       <label>Your survey: GeoTIFF, or .bin with .hdr
         <input name="survey" type="file" accept=".tif,.tiff,.bin,.hdr" multiple></label>
-      <label>Or your first scan of this place (.las)
-        <input name="first" type="file" accept=".las"></label>
+      <label>Or your first scan of this place (.las, .laz)
+        <input name="first" type="file" accept=".las,.laz"></label>
       <label data-part="first-day" hidden>Day the first scan was made
         <input name="first-date" type="date"></label>
       <p>Or public lidar, where a country shares it:</p>
@@ -98,6 +116,7 @@ ${SHORE_PANEL}${PAIR_PANEL}
       </div>
       <p data-part="baseline-info"></p>
       <p class="fluxatlas-warning" data-part="first-twice" hidden></p>
+      <button type="button" data-action="place" hidden>Find where it belongs</button>
     </section>
 
     <section data-for="scan">
@@ -169,7 +188,7 @@ ${SHORE_PANEL}${PAIR_PANEL}
       <div data-part="find" hidden>
         <button type="button" data-action="find-moved">Find banks that moved</button>
         <p class="fluxatlas-small">Looks at all steep ground in the square, 2.5 m high or more. A stretch counts when three places
-          in a row moved the same way, by a metre or more.</p>
+          in a row moved the same way, by a metre or more. On banks of 5 m or more it also looks for a foot that was cut away.</p>
         <p data-part="moved"></p>
         <ol class="fluxatlas-moved" data-part="moved-list"></ol>
         <p class="fluxatlas-small" data-part="moved-care" hidden>Building work, moving dunes, and plants mistaken for ground show up
@@ -181,6 +200,7 @@ ${SHORE_PANEL}${PAIR_PANEL}
       <p class="fluxatlas-small" data-part="volume-notes"></p>
       <button type="button" data-action="retreat">Draw a line across an edge</button>
       <p data-part="retreat"></p>
+      <p data-part="retreat-parts"></p>
       <p class="fluxatlas-small" data-part="retreat-notes"></p>
       <div class="fluxatlas-section" data-part="section"></div>
       <div data-part="every" hidden>
@@ -305,6 +325,9 @@ class Helper {
   }
 }
 
+// Results that are lost when the page is closed before the project is saved.
+const WORK = new Set(["align", "compareSurveys", "volume", "retreat", "followBank", "findMoved", "bankHistory", "siteHistory"]);
+
 export function render(container, app) {
   container.innerHTML = PANEL;
   const part = (name) => container.querySelector(`[data-part="${name}"]`);
@@ -325,7 +348,10 @@ export function render(container, app) {
   const measurers = [areaDrawer, lineDrawer, sliceDrawer, bankDrawer, foundDrawer];
   let shore; // made once the maps are up
   let pair;
+  let bluff;
   const state = { busy: false, scan: null, baseline: null, sources: [], measured: new Map(), results: {}, saved: null, checked: null, pictures: {} };
+
+  const sample = new URLSearchParams(location.search).get("sample");
 
   const helper = new Helper(({ progress, stage }) => {
     part("status").textContent = `${stage}…`;
@@ -405,15 +431,17 @@ export function render(container, app) {
   watched?.on("moveend", listPhotos);
   listPhotos();
   shore = new ShorePanel(app, site, container, { step, changed: refresh });
-  pair = new SurveyPair(app, container, { step, compared: showPair, begin: () => {
+  pair = new SurveyPair(app, container, { step, compared: showPair, status: (words) => { part("status").textContent = words; }, begin: () => {
     forgetScan();
     for (const name of ["scan", "project"]) input(name).value = "";
   } });
+  bluff = new BluffPanel(app, site, container, { step, changed: refresh, download });
 
   // What is still missing before the scan can be aligned, or "".
   function needed() {
     const [day, firstDay] = [input("scan-date").value, input("first-date").value];
     if (!state.scan) return "Choose a scan.";
+    if (state.scan.unplaced && state.baseline) return "Press “Find where it belongs” under Baseline.";
     if (!isPossible(day)) return "Enter the day the scan was made.";
     if (!state.baseline) return "Choose a baseline.";
     if (state.baseline.relative_only) {
@@ -426,22 +454,27 @@ export function render(container, app) {
 
   function refresh() {
     const drawing = drawer.corners !== null;
-    const measuring = measurers.some(({ corners }) => corners) || Boolean(shore?.drawing);
+    const measuring = measurers.some(({ corners }) => corners) || Boolean(shore?.drawing || bluff?.drawing);
     const count = drawer.shapes.length;
     const stableM2 = drawer.shapes.reduce((sum, shape) => sum + areaM2(shape), 0);
     const whole = input("whole").checked;
     for (const control of container.querySelectorAll("input[type=file]")) control.disabled = state.busy || drawing || measuring;
     for (const name of ["survey", "first"]) input(name).disabled ||= !state.scan;
     button("search").disabled = button("stream").disabled = state.busy || !state.scan;
-    button("draw").disabled = state.busy || measuring || !state.scan || whole;
+    const unplaced = Boolean(state.scan?.unplaced);
+    part("unplaced").hidden = !unplaced;
+    button("place").hidden = !unplaced || !state.baseline;
+    button("place").disabled = state.busy;
+    button("draw").disabled = state.busy || measuring || !state.scan || unplaced || whole;
     button("clear").disabled = state.busy || measuring || (!count && !drawing);
-    button("structures").disabled = state.busy || !state.scan;
+    button("structures").disabled = state.busy || !state.scan || unplaced;
     button("align").disabled = state.busy || drawing || measuring || needed() !== "";
     pair?.refresh(state.busy || drawing || measuring);
-    shore?.refresh(state.busy || drawing || measurers.some(({ corners }) => corners));
+    shore?.refresh(state.busy || drawing || bluff?.drawing || measurers.some(({ corners }) => corners));
+    bluff?.refresh(state.busy || drawing || shore?.drawing || measurers.some(({ corners }) => corners));
     part("needed").textContent = needed();
     part("first-day").hidden = !state.baseline?.relative_only;
-    const others = (mine) => state.busy || drawing || shore?.drawing || measurers.some((one) => one !== mine && one.corners);
+    const others = (mine) => state.busy || drawing || shore?.drawing || bluff?.drawing || measurers.some((one) => one !== mine && one.corners);
     const phones = Boolean(state.scan && state.baseline?.relative_only);
     part("three-needs").hidden = phones;
     button("compare3d").disabled = measuring || others() || !phones;
@@ -487,7 +520,12 @@ export function render(container, app) {
       if (result.refused) part("status").textContent = `Refused: ${result.refused}`;
       else {
         part("status").textContent = "Finished.";
-        done(result);
+        if (WORK.has(command)) state.unsaved = !sample; // the examples can be opened again
+        if (command === "save" || command === "open") state.unsaved = false;
+        // done can return the first and last part it filled. They can land below what is on screen. The top matters most,
+        // so that is brought into view last.
+        const [first, last] = done(result) ?? [];
+        for (const name of [last, first]) if (name) part(name).scrollIntoView({ block: "nearest" });
       }
     } catch (error) {
       part("status").textContent = `Something went wrong: ${error.message}`;
@@ -507,12 +545,17 @@ export function render(container, app) {
   }
   for (const one of container.querySelectorAll("[data-start]")) one.addEventListener("click", () => showSteps(one.dataset.start));
   showSteps("scan");
+  placeSearch(part("find-place"), { message: part("place-message"), list: part("place-list"), go: ({ center, bounds }) => {
+    const map = app.getMap();
+    if (bounds) map.fitBounds(bounds, { padding: 40, maxZoom: 15, duration: 1200 });
+    else map.easeTo({ center, zoom: Math.max(map.getZoom(), 15), duration: 1200 });
+  } });
 
   function forgetResult() {
     part("result").hidden = true;
     part("measure").hidden = part("three").hidden = true;
     state.three = null;
-    for (const name of ["volume", "volume-notes", "retreat", "retreat-notes", "section", "three-result", "slice-info", "slice", "stretch", "stretch-notes", "stretch-chart"]) part(name).replaceChildren();
+    for (const name of ["volume", "volume-notes", "retreat", "retreat-parts", "retreat-notes", "section", "three-result", "slice-info", "slice", "stretch", "stretch-notes", "stretch-chart"]) part(name).replaceChildren();
     forgetHistory();
     for (const name of ["moved", "moved-list"]) part(name).replaceChildren();
     part("moved-care").hidden = button("moved-csv").hidden = true;
@@ -533,9 +576,9 @@ export function render(container, app) {
     const kind = measurer === areaDrawer ? "volume" : "retreat";
     delete state.results[kind];
     if (kind === "retreat") forgetHistory();
-    const keep = (show) => (result) => { state.results[kind] = result; show(result); };
-    if (kind === "volume") step("volume", "Measuring the volume", { area: shape }, keep(showVolume));
-    else step("retreat", "Measuring along the line", { line: shape }, keep(showRetreat)).then(showDays);
+    const keep = (show, ...where) => (result) => { state.results[kind] = result; show(result); return where; };
+    if (kind === "volume") step("volume", "Measuring the volume", { area: shape }, keep(showVolume, "volume", "volume-notes"));
+    else step("retreat", "Measuring along the line", { line: shape }, keep(showRetreat, "retreat", "section")).then(showDays);
   }
 
   function showMoved(result) {
@@ -560,6 +603,7 @@ export function render(container, app) {
       item.append(choose);
       return item;
     }));
+    return ["moved", "moved-list"];
   }
 
   // The bank that was just measured, in the surveys of all the other years.
@@ -594,6 +638,7 @@ export function render(container, app) {
     part("history").textContent = historyWords(history);
     drawHistory(part("history-chart"), history);
     button("history-csv").hidden = false;
+    return ["history", "history-chart"];
   }
 
   // Each measuring line is 35 m long. The part around the bank is enough to see.
@@ -625,6 +670,7 @@ export function render(container, app) {
     bankDrawer.marks = result.places.flatMap((place, i) => (place
       ? [{ ...middleOf(result.lines[i]), colour: stretchColour(place) }] : []));
     bankDrawer.draw();
+    return ["stretch", "stretch-chart"];
   }
 
   function compare3d() {
@@ -648,12 +694,11 @@ export function render(container, app) {
   }
 
   function showVolume({ net_m3, range_m3, area_m2, covered, steep }) {
-    const digits = range_m3 < 1 ? 1 : 0;
-    const range = Math.max(range_m3, 0.1).toFixed(digits);
+    const size = rounded(Math.abs(net_m3), range_m3);
     const [low, high] = [net_m3 - range_m3, net_m3 + range_m3];
     part("volume").textContent = low <= 0 && high >= 0
-      ? `No clear change in volume: ${signed(net_m3, digits)} ± ${range} m³.`
-      : `${net_m3 < 0 ? "Lost" : "Gained"} ${Math.abs(net_m3).toFixed(digits)} ± ${range} m³.`;
+      ? `No clear change in volume: ${net_m3 < 0 ? "−" : "+"}${size.value} ± ${size.range} m³.`
+      : `${net_m3 < 0 ? "Lost" : "Gained"} ${size.value} ± ${size.range} m³.`;
     part("volume-notes").textContent = `Measured over ${area_m2.toFixed(0)} m².` +
       (covered < 0.95 ? ` Only ${(100 * covered).toFixed(0)}% of the outline was measured. The rest is not included.` : "") +
       (steep > 0.2 ? ` ${(100 * steep).toFixed(0)}% is steeper than 45°, where volume is less certain.` : "");
@@ -665,11 +710,13 @@ export function render(container, app) {
     state.pictures.baseline = result.baseline_picture;
     site.show("baseline", `Ground in ${chosen.earlier.year}`, result.baseline_picture);
     showResult(result);
-    part("measure").scrollIntoView();
+    part(result.passed ? "measure" : "outcome").scrollIntoView();
   }
 
   function showRetreat(result) {
     drawSection(part("section"), result.section, state.surveys ? [state.surveys.earlier.year, state.surveys.later.year] : undefined);
+    part("retreat-parts").textContent = partsWords(result.parts) || result.no_parts || "";
+    part("retreat-parts").classList.toggle("fluxatlas-warning", Boolean(result.parts?.undercut));
     if (result.no_edge) {
       part("retreat").textContent = `Retreat not measured. ${result.no_edge}`;
       part("retreat-notes").textContent = "";
@@ -678,7 +725,7 @@ export function render(container, app) {
     const { mean_m, range_m, least_m, most_m, profiles, missed } = result;
     const thing = state.surveys ? "bank" : "edge";
     part("retreat").textContent = Math.abs(mean_m) <= range_m
-      ? `No clear movement of the ${thing}: ${signed(mean_m, 2)} ± ${range_m.toFixed(2)} m.`
+      ? `No clear movement ${state.surveys ? "half way up the bank" : "of the edge"}: ${signed(mean_m, 2)} ± ${range_m.toFixed(2)} m.`
       : `The ${thing} moved ${mean_m > 0 ? "back" : "forward"} ${Math.abs(mean_m).toFixed(2)} ± ${range_m.toFixed(2)} m.`;
     part("retreat-notes").textContent = (state.surveys ? `Measured half way up its face.${rateWords(result, state.surveys)} ` : "") +
       `Average of ${profiles} profiles over 10 m of ${thing}, from ` +
@@ -707,6 +754,7 @@ export function render(container, app) {
     part("scan-info").textContent = "";
     part("scan-twice").hidden = true;
     part("sources").hidden = true;
+    part("placed").hidden = true;
     part("structures").textContent = "";
     if (state.streetsForScan) setMap("streets", false);
     state.streetsForScan = false;
@@ -740,18 +788,46 @@ export function render(container, app) {
     showSteps("scan");
     input("scan-date").value = dateFromName(file.name);
     step("loadScan", "Reading the scan", { file }, (result) => {
+      if (!result.unplaced) return showScan(result);
       state.scan = result;
-      site.show("scan", "Scan, as uploaded", result.picture);
-      site.zoomTo(result.bounds);
-      warnTwice("scan-twice", result.twice, " It is orange on the map. If you can, scan again in one slow pass, without going back over the same ground.");
-      part("scan-info").textContent = `${(result.points / 1e6).toFixed(1)} million points, ` +
-        `${result.width_m.toFixed(0)} × ${result.height_m.toFixed(0)} m, about ${result.area_m2.toFixed(0)} m² of ground.` +
-        (result.area_m2 < GOOD_SCAN_M2 ? ` We suggest ${GOOD_SCAN_M2} m² or more. A smaller scan is refused more often.` : "") +
-        (result.thinning > 1 ? ` This is a large scan, so 1 in every ${result.thinning} points is used.` : "") +
-        (state.lookedAt ? distanceWords(state.lookedAt, result.bounds) : "") +
-        (input("scan-date").value ? " The day below comes from the file name. Please check it." : "");
+      part("scan-info").textContent = `${(result.points / 1e6).toFixed(1)} million points.`;
     });
   });
+
+  function showScan(result) {
+    state.scan = result;
+    site.show("scan", "Scan, as uploaded", result.picture);
+    site.zoomTo(result.bounds);
+    warnTwice("scan-twice", result.twice, " It is orange on the map. If you can, scan again in one slow pass, without going back over the same ground.");
+    part("scan-info").textContent = `${(result.points / 1e6).toFixed(1)} million points, ` +
+      `${result.width_m.toFixed(0)} × ${result.height_m.toFixed(0)} m, about ${result.area_m2.toFixed(0)} m² of ground.` +
+      (result.area_m2 < GOOD_SCAN_M2 ? ` We suggest ${GOOD_SCAN_M2} m² or more. A smaller scan is refused more often.` : "") +
+      (result.thinning > 1 ? ` This is a large scan, so 1 in every ${result.thinning} points is used.` : "") +
+      (state.lookedAt ? distanceWords(state.lookedAt, result.bounds) : "") +
+      (input("scan-date").value ? " The day below comes from the file name. Please check it." : "");
+  }
+
+  // A scan that does not say where it is gets a baseline around the middle of the map. False when the map is too far out.
+  async function nearHere() {
+    if (!state.scan?.unplaced) return true;
+    const map = app.getMap();
+    if (map.getZoom() < CLOSE_ENOUGH) {
+      part("status").textContent = "First zoom in on the map to where the scan was made, until only a kilometre or two of land shows.";
+      return false;
+    }
+    const { lng, lat } = map.getCenter();
+    state.scan.bounds = [lng, lat, lng, lat];
+    await step("lookNear", "Looking around the middle of the map", { place: [lng, lat] }, () => {});
+    return true;
+  }
+
+  button("place").addEventListener("click", () => step("placeScan", "Looking for the scan's place", {}, (result) => {
+    showScan(result);
+    part("placed").hidden = false;
+    part("placed").textContent = `Found. The next best place fits ${result.unique.toFixed(1)} times worse.` +
+      (result.lean_deg ? ` It leaned by ${result.lean_deg.toFixed(1)}° and was levelled to match the baseline.` : "") +
+      " Is this where you scanned? Look at the map before you go on.";
+  }));
 
   // The client's own picture. swapped is remembered while the same file is open.
   function showImage(bounds) {
@@ -787,13 +863,14 @@ export function render(container, app) {
   button("swap").addEventListener("click", () => { state.image.swapped = !state.image.swapped; showImage(state.image.shown); });
   button("remove-image").addEventListener("click", forgetImage);
 
-  input("survey").addEventListener("change", ({ target }) => {
+  input("survey").addEventListener("change", async ({ target }) => {
     const files = [...target.files];
     if (!files.length) return;
     input("first").value = "";
     const find = (...endings) => files.find(({ name }) => endings.some((end) => name.toLowerCase().endsWith(end)));
     const [tiff, grid, header] = [find(".tif", ".tiff"), find(".bin"), find(".hdr")];
-    if (tiff) useBaseline("terrain", "Reading the survey", { source: tiff }, "Your survey");
+    if (tiff && !(await nearHere())) target.value = "";
+    else if (tiff) useBaseline("terrain", "Reading the survey", { source: tiff }, "Your survey");
     else if (grid && header) useBaseline("gridFiles", "Reading the survey", { grid, header }, "Your survey");
     else {
       forgetBaseline();
@@ -810,8 +887,9 @@ export function render(container, app) {
     useBaseline("firstScan", "Reading the first scan", { file }, "Your first scan");
   });
 
-  button("search").addEventListener("click", () => {
+  button("search").addEventListener("click", async () => {
     part("sources").hidden = true;
+    if (!(await nearHere())) return;
     step("search", "Looking for public terrain", { bounds: state.scan.bounds }, ({ sources, failed, asked }) => {
       state.sources = sources;
       sourceList.replaceChildren(...sources.map(({ label }, i) => new Option(label, i)));
@@ -926,9 +1004,10 @@ export function render(container, app) {
     part("sideways").textContent = surveys ? "How much this differs from place to place" : "Likely sideways error at the edge";
     part("left-out").textContent = surveys ? "Difference between two halves of the area" : "Misfit on ground left out";
     part("ranges").textContent = surveys
-      ? "Ranges are 95%, tested on made-up cliffs and on real inland banks that should not have moved. They do not include plants " +
+      ? "Ranges are 95%. On real inland banks that should not have moved they held at least 93 times in 100. They do not include plants " +
         "mistaken for ground, or even sinking of the whole area."
-      : "Ranges are 95%, tested on made-up banks only. They do not include errors in the baseline, plants, or even sinking of the whole scan.";
+      : "Ranges are 95%. In trials on real sea cliffs, those for an edge held only 83 to 91 times in 100, so allow a little more. " +
+        "They do not include errors in the baseline, plants, or even sinking of the whole scan.";
     part("verdict").textContent = surveys
       ? (result.passed ? "Passed. The two surveys agree on ground that did not change." : "Refused. These two surveys do not line up well enough to measure change.")
       : result.passed
@@ -1103,9 +1182,10 @@ export function render(container, app) {
     }
   }
   window.addEventListener("message", receive);
+  const warn = (event) => { if (state.unsaved) event.preventDefault(); }; // the browser asks whether to leave
+  window.addEventListener("beforeunload", warn);
   if (window.parent !== window) window.parent.postMessage("fluxatlas-ready", location.origin);
 
-  const sample = new URLSearchParams(location.search).get("sample");
   if (sample === "undercut") {
     for (const name of [...maps]) setMap(name, false); // there is no real ground around a made-up bank
     // Two made-up scans go through the same steps as anyone's own.
@@ -1132,6 +1212,7 @@ export function render(container, app) {
   refresh();
   return () => {
     window.removeEventListener("message", receive);
+    window.removeEventListener("beforeunload", warn);
     watched?.off("styledata", drawRamp);
     helper.stop();
     for (const each of [drawer, ...measurers]) each.remove();

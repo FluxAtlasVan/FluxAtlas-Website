@@ -3,12 +3,12 @@
 import { inYears, rateWords, surveyName } from "./survey-pair.js";
 import { csv, rounded } from "./words.js";
 
-const [WIDTH, HEIGHT, LEFT, RIGHT, TOP, BOTTOM] = [340, 170, 40, 14, 10, 24];
-const COLOURS = { back: "#d02f30", forward: "#2370cd", unclear: "#8a9299" };
+export const [WIDTH, HEIGHT, LEFT, RIGHT, TOP, BOTTOM] = [340, 170, 40, 14, 10, 24];
+export const COLOURS = { back: "#d02f30", forward: "#2370cd", unclear: "#8a9299" };
 
 const clear = ({ mean_m, range_m }) => Math.abs(mean_m) > range_m;
 const way = (metres) => (metres > 0 ? "back" : "forward");
-const sized = (mean, range) => { const { value, range: about } = rounded(Math.abs(mean), range); return `${value} ± ${about} m`; };
+export const sized = (mean, range) => { const { value, range: about } = rounded(Math.abs(mean), range); return `${value} ± ${about} m`; };
 
 // One answer per year, in order of time. When a year has several surveys, the first that could be measured counts.
 export function perYear(answers) {
@@ -69,7 +69,7 @@ export const historyCsv = ({ first, years, scans }) => csv([[scans ? "day" : "ye
   ...years.map(({ source, refused, mean_m, range_m }) => [cell(source.year), surveyName(source),
     ...(refused ? ["", "", "", refused] : [mean_m, mean_m - range_m, mean_m + range_m, ""])])]);
 
-function drawn(name, attributes = {}, text) {
+export function drawn(name, attributes = {}, text) {
   const made = document.createElementNS("http://www.w3.org/2000/svg", name);
   for (const [key, value] of Object.entries(attributes)) made.setAttribute(key, value);
   if (text !== undefined) made.textContent = text;

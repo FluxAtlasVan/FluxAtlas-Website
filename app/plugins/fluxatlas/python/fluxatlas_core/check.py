@@ -12,6 +12,7 @@ from .align import (
     FINE_CELL_M, FINE_MAX_CELLS, KEPT_FRACTION, AlignmentError, Fit, _align, _misfit, _refine, Sampler, _scan_cells,
 )
 from .geometry import Pose, Scan, Surface, inside, surface_from_scan
+from .size import size_and_lean
 
 MAX_RMS_M = 0.08  # the original rule, together with "not at the search limit"
 MAX_UNCERTAINTY_M = 1.0
@@ -265,6 +266,12 @@ def align_and_check(scan: Scan, baseline: Surface, stable=None, baseline_is_scan
     again, noise = redraw(cells, baseline, fit.pose), block_noise(cells, baseline, fit.pose)
     # People read the shift as the whole scan's, also when only part of it was used.
     fit = replace(fit, pose=fit.pose.about(*scan.points[:, :2].mean(axis=0)))
+    size = size_and_lean(cells, baseline, fit.pose)
+    if size is not None:
+        middle = [axis.mean() for axis in cells[:2]]
+        reach = np.hypot(whole[0] - middle[0], whole[1] - middle[1]).max()
+        if words := size.words(reach, baseline_is_scan):
+            cautions.append(words)
     return CheckedFit(fit, tuple(reasons), held_out, uncertainty, stable_m2, overlap, baseline_is_scan, again, noise, tuple(cautions))
 
 

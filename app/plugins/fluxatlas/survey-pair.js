@@ -113,8 +113,10 @@ export class SurveyPair {
         this.select(which).replaceChildren(...this.sources.map((source, i) => new Option(`${source.year} · ${surveyName(source)}`, i)));
       }
       this.select("later").value = String(this.sources.length - 1);
-      this.part("pair-choice").hidden = new Set(this.sources.map(({ year }) => year)).size < 2;
+      const enough = new Set(this.sources.map(({ year }) => year)).size > 1;
+      this.part("pair-choice").hidden = !enough;
       this.say(foundWords(found));
+      this.on.status(enough ? "Surveys found. Nothing is compared yet: check the two years, then press “Compare them”." : "");
       this.check();
     });
   }

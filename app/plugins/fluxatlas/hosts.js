@@ -19,6 +19,8 @@ export const TERRAIN_HOSTS = [
   "https://teenus.maaamet.ee", // Estonia
   "https://data.geo.admin.ch", // Switzerland
   "https://nz-elevation.s3-ap-southeast-2.amazonaws.com", // New Zealand
+  "https://stac.pgc.umn.edu", // ArcticDEM: catalogue
+  "https://pgc-opendata-dems.s3.us-west-2.amazonaws.com", // and heights
 ];
 
 export function knownHost(url) {
