@@ -483,7 +483,9 @@ export function render(container, app) {
     "map-water": "water change", "map-streets": "roads and buildings", "shore-pacific": "yearly shorelines",
     ...Object.fromEntries(Object.keys(PHOTO_SOURCES).map((id) => [id, "aerial photo, which may not cover this place"])) };
   const sayMap = statusLine(part("map-status"), part("map-status-text"), button("map-again"));
-  const watch = watched && watchMap(watched, () => mapNames, ({ loading, failed }) => {
+  // Shared and own pictures are added as they are found, so the one that is chosen is named by itself.
+  const namesNow = () => (shared.has(photoList.value) ? { ...mapNames, [`map-${photoList.value}`]: "aerial photo, which may not cover this place" } : mapNames);
+  const watch = watched && watchMap(watched, namesNow, ({ loading, failed }) => {
     if (loading.length) sayMap(`Loading the ${joined(loading)}…`);
     else sayMap(failed.length ? `Some of the map could not be loaded: ${joined(failed)}.` : "", failed.length > 0);
   });
