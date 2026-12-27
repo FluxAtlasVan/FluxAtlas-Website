@@ -133,10 +133,18 @@ export function movement(lines, across) {
 }
 
 // A line put back where it belongs, when its photo is out of place by { east, north } metres. See photo-match.js.
-export function putBack(line, { east, north }) {
-  return { ...line, movedEast: -east, movedNorth: -north, parts: line.parts.map((part) => part.map(([lng, lat]) => {
-    const [perLng, perLat] = metresPerDegree(lat);
-    return [lng - east / perLng, lat - north / perLat];
+// A drone photo can also be turned and of the wrong size: first the line is turned clockwise by turn degrees and enlarged about
+// point. See photo-fit.js.
+export function putBack(line, { east, north, turn = 0, larger = 1, point = [0, 0] }) {
+  const [c, s] = [Math.cos, Math.sin].map((f) => larger * f((turn * Math.PI) / 180));
+  return { ...line, movedEast: -east, movedNorth: -north, ...(turn && { turned: turn }), parts: line.parts.map((part) => part.map(([lng, lat]) => {
+    if (!turn && larger === 1) {
+      const [perLng, perLat] = metresPerDegree(lat);
+      return [lng - east / perLng, lat - north / perLat];
+    }
+    const [perLng, perLat] = metresPerDegree(point[1]);
+    const [e, n] = [(lng - point[0]) * perLng, (lat - point[1]) * perLat];
+    return [point[0] + (c * e + s * n - east) / perLng, point[1] + (c * n - s * e - north) / perLat];
   })) };
 }
 
@@ -148,7 +156,7 @@ export function linesFile(lines) {
     geometry: { type: "MultiLineString", coordinates: parts } })) });
 }
 
-const say = (metres) => (Math.abs(metres) < 10 ? metres.toFixed(1) : metres.toFixed(0));
+export const say = (metres) => (Math.abs(metres) < 10 ? metres.toFixed(1) : metres.toFixed(0));
 
 // One sentence about a movement.
 export function movementWords({ rows, change, years, rate, range }) {

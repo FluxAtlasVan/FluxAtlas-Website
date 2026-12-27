@@ -4,6 +4,7 @@ import { Drawer, SiteMap } from "./map.js";
 import { download, openReport } from "./report.js";
 import { drawSection, drawSlice, drawStretch, stretchColour } from "./section.js";
 import { PHOTO_LAYERS, PHOTO_SOURCES, photosAt } from "./photos.js";
+import { CLOSEST, sharedAt, sharedLayer, sharedSource } from "./shared-pictures.js";
 import { SHORE_PANEL, ShorePanel } from "./shore-panel.js";
 import { BLUFF_PANEL, BluffPanel } from "./bluff-panel.js";
 import { drawHistory, historyCsv, historyFile, historyWords, siteBaseline } from "./history.js";
@@ -75,7 +76,7 @@ const PANEL = `
           <a href="https://up42.com" target="_blank" rel="noopener">UP42</a> sell pictures from many satellites. Ask for an
           <strong>orthorectified GeoTIFF in natural colour</strong>, then open it above. We earn nothing from these links.</p>
         <p>Free: <a href="https://browser.dataspace.copernicus.eu" target="_blank" rel="noopener">Copernicus Browser</a> has a 10 m
-          picture every few days. <a href="https://map.openaerialmap.org" target="_blank" rel="noopener">OpenAerialMap</a> has drone
+          picture every few days. <a href="https://imagery.hotosm.org" target="_blank" rel="noopener">OpenAerialMap</a> has drone
           pictures that people share, and takes yours.</p>
         <p>Your picture is opened on this computer and never sent. It is for looking at: nothing is measured from it.</p>
       </details>
@@ -397,18 +398,21 @@ export function render(container, app) {
   const maps = new Set(savedMaps());
   // The photo that is chosen goes above the relief and beneath the lidar shading.
   const above = MAP_LAYERS.findIndex(({ choice }) => choice === "lidar");
-  const mapLayers = [...MAP_LAYERS.slice(0, above), ...PHOTO_LAYERS, ...MAP_LAYERS.slice(above)];
-  const mapSources = { ...MAP_SOURCES, ...PHOTO_SOURCES };
+  const [below, over] = [[...MAP_LAYERS.slice(0, above), ...PHOTO_LAYERS], MAP_LAYERS.slice(above)];
+  const shared = new Map(); // pictures from OpenAerialMap that were found so far, by id
+  const sharing = { wanted: maps.has("photos"), around: null, photos: [], failed: false }; // what was found at the last place asked about
   const photoList = part("photo");
   // GeoLibre drops layers it does not know when it changes its own background, so this runs again after changes.
-  function drawMaps() {
-    site.background(mapSources, mapLayers, maps.has("photos") && photoList.value ? new Set([...maps, photoList.value]) : maps);
+  function drawMaps(wanted = maps.has("photos") && photoList.value ? new Set([...maps, photoList.value]) : maps) {
+    const sources = Object.fromEntries([...shared.values()].map((photo) => [`map-${photo.id}`, sharedSource(photo)]));
+    site.background({ ...MAP_SOURCES, ...PHOTO_SOURCES, ...sources }, [...below, ...[...shared.values()].map(sharedLayer), ...over], wanted);
   }
   // Offers the photos of the place in the middle of the map, and keeps the one chosen while it is among them.
   function listPhotos() {
     const on = maps.has("photos");
     const centre = app.getMap()?.getCenter();
-    const photos = on && centre ? photosAt([centre.lng, centre.lat]) : [];
+    const near = ({ own, centre: at }) => own && Math.hypot((at[0] - centre.lng) * Math.cos((at[1] * Math.PI) / 180), at[1] - centre.lat) < 0.01; // about 1 km
+    const photos = on && centre ? [...[...shared.values()].filter(near), ...photosAt([centre.lng, centre.lat]), ...sharedHere(centre)] : [];
     if (photos.map(({ id }) => id).join() !== [...photoList.options].map(({ value }) => value).join()) {
       const before = photoList.value;
       photoList.replaceChildren(...photos.map(({ id, label }) => new Option(label, id)));
@@ -416,11 +420,43 @@ export function render(container, app) {
     }
     photoList.hidden = !photos.length;
     part("photo-note").hidden = !on;
-    part("photo-note").textContent = photos.length ? "Zoom in to about a town. Blank areas were not flown."
-      : "We know of no open aerial photos for the middle of the map.";
+    const close = (app.getMap()?.getZoom() ?? 0) >= CLOSEST;
+    part("photo-note").textContent = (photos.length ? "Zoom in to about a town. Blank and black areas were not flown."
+      : close && !sharing.failed ? "We know of no open aerial photos for the middle of the map."
+        : "We know of no agency's photos for the middle of the map.") +
+      (!sharing.wanted ? " Untick and tick Aerial photos to look for pictures that people shared here."
+        : !close ? " Zoom in further to look for pictures that people shared." : sharing.failed ? " OpenAerialMap did not answer. Move the map to ask again."
+        : sharing.photos.length ? " Shared pictures are from OpenAerialMap. Their place and date are what the owner gave, and can be metres off." : "");
     drawMaps();
+    shore?.photoChosen();
   }
-  photoList.addEventListener("change", drawMaps);
+  // The shared pictures of a place. The catalogue is asked once the map has rested, and the list is then made again.
+  function sharedHere({ lng, lat }) {
+    if (!sharing.wanted || app.getMap().getZoom() < CLOSEST) return [];
+    const near = sharing.around && Math.hypot((sharing.around[0] - lng) * Math.cos((lat * Math.PI) / 180), sharing.around[1] - lat) < 0.0002; // about 20 m
+    if (near) return sharing.photos;
+    sharing.asking?.abort();
+    clearTimeout(sharing.soon);
+    sharing.soon = setTimeout(async () => {
+      const asking = sharing.asking = new AbortController();
+      const found = await sharedAt([lng, lat], AbortSignal.any([asking.signal, AbortSignal.timeout(20_000)])).catch(() => null);
+      if (asking.signal.aborted) return;
+      Object.assign(sharing, { around: [lng, lat], photos: found ?? [], failed: !found });
+      for (const photo of sharing.photos) shared.set(photo.id, photo);
+      if (maps.has("photos")) listPhotos();
+    }, 600);
+    return sharing.photos.filter(({ bounds: [west, south, east, north] }) => lng >= west && lng <= east && lat >= south && lat <= north);
+  }
+  photoList.addEventListener("change", () => { drawMaps(); shore.photoChosen(); });
+  // One of the client's own photos, just opened.
+  function showPhoto({ id, corners: [[west, north], , [east, south]] }) {
+    site.zoomTo([west, south, east, north]);
+    setMap("photos", true);
+    listPhotos();
+    photoList.value = id;
+    drawMaps();
+    shore.photoChosen();
+  }
   function setMap(name, on) {
     if (on) maps.add(name);
     else maps.delete(name);
@@ -433,12 +469,14 @@ export function render(container, app) {
     box.checked = maps.has(box.dataset.map);
     box.addEventListener("change", () => {
       if (box.dataset.map === "streets") state.streetsForScan = false;
+      if (box.dataset.map === "photos") sharing.wanted = box.checked; // opening one's own photo also ticks the box, but asks nobody
       setMap(box.dataset.map, box.checked);
       saveMaps([...maps].filter((name) => name !== "streets" || !state.streetsForScan));
     });
   }
   part("water-key").hidden = !maps.has("water");
-  watched?.on("styledata", drawMaps);
+  const redrawMaps = () => drawMaps();
+  watched?.on("styledata", redrawMaps);
   watched?.on("moveend", listPhotos);
   // Says which background map is still loading, or did not come.
   const mapNames = { "map-relief": "relief", "map-depth": "sea floor", "map-satellite": "satellite picture", "map-lidar": "lidar ground",
@@ -451,7 +489,7 @@ export function render(container, app) {
   });
   button("map-again").addEventListener("click", () => { sayMap(""); watch.retry(); });
   listPhotos();
-  shore = new ShorePanel(app, site, container, { step, changed: refresh });
+  shore = new ShorePanel(app, site, container, { step, changed: refresh, shared, opened: showPhoto });
   pair = new SurveyPair(app, container, { step, compared: showPair, status: (words) => { part("status").textContent = words; }, begin: () => {
     forgetScan();
     for (const name of ["scan", "project"]) input(name).value = "";
@@ -646,7 +684,11 @@ export function render(container, app) {
   // Leaves an opened result, and shows the first question again.
   button("new").addEventListener("click", () => {
     // The home page keeps its examples apart from the visitor's own work, so it opens the other workbench.
-    if (sample && window.parent !== window) return window.parent.postMessage("fluxatlas-new", location.origin);
+    // The message must not be returned: Safari's engine then says that it came from the home page itself, which ignores it.
+    if (sample && window.parent !== window) {
+      window.parent.postMessage("fluxatlas-new", location.origin);
+      return;
+    }
     forgetScan();
     for (const name of ["scan", "project"]) input(name).value = "";
     part("status").textContent = "";
@@ -1309,11 +1351,13 @@ export function render(container, app) {
     watched?.off("styledata", drawRamp);
     helper.stop();
     for (const each of [drawer, ...measurers]) each.remove();
-    watched?.off("styledata", drawMaps);
+    watched?.off("styledata", redrawMaps);
     watched?.off("moveend", listPhotos);
     watch?.stop();
+    clearTimeout(sharing.soon);
+    sharing.asking?.abort();
     shore.close();
-    site.background(mapSources, mapLayers, new Set());
+    drawMaps(new Set());
     for (const forget of protocols) forget();
     site.clear();
   };
