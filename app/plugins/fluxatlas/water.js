@@ -53,7 +53,7 @@ export async function waterTile({ url }, { signal }) {
 }
 
 // Looks at the real pixels within about 500 m: how many show change, and which way.
-export async function waterNear(longitude, latitude) {
+export async function waterNear(longitude, latitude, signal) {
   const n = 2 ** WATER_MAX_ZOOM * 256;
   const px = ((longitude + 180) / 360) * n;
   const lat = (latitude * Math.PI) / 180;
@@ -63,7 +63,7 @@ export async function waterNear(longitude, latitude) {
   const tiles = new Map();
   for (let y = Math.floor((py - reach) / 256); y <= Math.floor((py + reach) / 256); y++) {
     for (let x = Math.floor((px - reach) / 256); x <= Math.floor((px + reach) / 256); x++) {
-      tiles.set([x, y], pixels(WATER_MAX_ZOOM, x, y));
+      tiles.set([x, y], pixels(WATER_MAX_ZOOM, x, y, signal));
     }
   }
   for (const [[x, y], promise] of tiles) {

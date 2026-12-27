@@ -71,6 +71,7 @@
         <p>Satellite records from 1984 to 2021, in 30 m squares. Zoom in to your site to see its pictures through the years.</p>
         <button class="button light" type="button" id="explore">Explore the globe</button>
       </div>
+      <p id="globe-status" class="status-line"><span id="globe-status-text" role="status"></span> <button type="button" id="globe-again" hidden>Try again</button></p>
       <p class="key globe-key" id="water-key"><span class="spread">Water spread</span><span class="withdrew">Water withdrew</span></p>
       <div class="globe-tools" hidden>
         <button class="button light" type="button" id="leave">← Back to the page</button>
@@ -110,12 +111,13 @@
         <p class="key" id="low-change"><span class="spread">Water spread</span><span class="withdrew">Water withdrew</span></p>
         <p class="key" id="low-people"><span class="under-two">Under 2 m</span><span class="under-five">2 to 5 m</span><span class="higher">Higher</span></p>
         <p id="low-people-note">Where people live, a 2020 estimate. Brighter means more people.</p>
-        <p id="low-status"><span id="low-status-text" role="status"></span> <button type="button" id="low-again" hidden>Try again</button></p>
+        <p id="low-status" class="status-line"><span id="low-status-text" role="status"></span> <button type="button" id="low-again" hidden>Try again</button></p>
         <p class="note"><strong>Not a flood map.</strong> It leaves out dikes, rain, tides and storm surge. The nearest water can be a
           small ditch, and heights include trees and roofs.</p>
       </div>
       <div id="history" class="empty" hidden>
         <p role="status"><strong id="history-title"></strong> <span id="history-about"></span></p>
+        <p class="status-line"><button type="button" id="history-again" hidden>Try again</button></p>
         <div class="history-steps">
           <button type="button" id="history-play">Play</button>
           <span id="history-first"></span>
@@ -127,6 +129,7 @@
           <label><input type="checkbox" id="history-shores" checked> Yearly shorelines
             <span class="shore-key"><span>oldest</span><i></i><span>newest</span></span></label>
           <p class="note" id="history-shore-note" role="status"></p>
+          <p class="status-line"><button type="button" id="history-shore-again" hidden>Try again</button></p>
         </div>
         <p class="note">Microsoft's picture catalogue and the area's own agencies can see which area you look at.</p>
       </div>
@@ -297,6 +300,7 @@
     <div class="workbench-bar">
       <button class="button small" type="button" id="close">← Back to the page</button>
       <span id="workbench-title"></span>
+      <span id="workbench-status" class="status-line"><span id="workbench-status-text" role="status"></span> <button type="button" id="workbench-again" hidden>Try again</button></span>
     </div>
   </div>
 </body>

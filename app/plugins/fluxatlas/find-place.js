@@ -51,7 +51,7 @@ export function findPlaces(text, { fetch: get = fetch, now = () => performance.n
     asked = now();
     let places;
     try {
-      const reply = await get(`${service}?${new URLSearchParams({ q: key, format: "jsonv2", limit: MOST_PLACES })}`);
+      const reply = await get(`${service}?${new URLSearchParams({ q: key, format: "jsonv2", limit: MOST_PLACES })}`, { signal: AbortSignal.timeout(20_000) });
       if (!reply.ok) throw new Error(String(reply.status));
       places = (await reply.json()).map(placeFrom).filter(Boolean);
     } catch {

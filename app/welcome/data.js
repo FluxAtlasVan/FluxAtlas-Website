@@ -1,6 +1,9 @@
 // Fills the table on data.html from countries.json, which can be edited by hand. In it, kind is "open" (free for any
 // use), "ask" (needs an account, a request or a look at the terms) or "none", and metres is the finest cell size.
-const countries = await (await fetch(new URL("countries.json", import.meta.url))).json();
+const countries = await fetch(new URL("countries.json", import.meta.url)).then((response) => response.json()).catch((error) => {
+  document.getElementById("count").textContent = "The table could not be loaded. Check your connection, then reload the page.";
+  throw error;
+});
 const body = document.getElementById("countries");
 const find = document.getElementById("find");
 

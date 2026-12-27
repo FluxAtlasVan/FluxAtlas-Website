@@ -8,6 +8,7 @@ import { SHORE_PANEL, ShorePanel } from "./shore-panel.js";
 import { BLUFF_PANEL, BluffPanel } from "./bluff-panel.js";
 import { drawHistory, historyCsv, historyFile, historyWords, siteBaseline } from "./history.js";
 import { PAIR_PANEL, SurveyPair, rateWords, surveyName } from "./survey-pair.js";
+import { joined, statusLine, watchMap } from "./map-status.js";
 import { MAP_LAYERS, MAP_SOURCES, depthTile, reliefTile, structuresIn } from "./surroundings.js";
 import { placeSearch } from "./find-place.js";
 import { openView } from "./view3d.js";
@@ -79,6 +80,8 @@ const PANEL = `
         <p>Your picture is opened on this computer and never sent. It is for looking at: nothing is measured from it.</p>
       </details>
       </details>
+    <p class="fluxatlas-small" data-part="map-status"><span data-part="map-status-text" role="status"></span>
+      <button type="button" data-action="map-again" hidden>Try again</button></p>
     </section>
 ${SHORE_PANEL}${PAIR_PANEL}${BLUFF_PANEL}
     <section data-for="scan">
@@ -437,6 +440,16 @@ export function render(container, app) {
   part("water-key").hidden = !maps.has("water");
   watched?.on("styledata", drawMaps);
   watched?.on("moveend", listPhotos);
+  // Says which background map is still loading, or did not come.
+  const mapNames = { "map-relief": "relief", "map-depth": "sea floor", "map-satellite": "satellite picture", "map-lidar": "lidar ground",
+    "map-water": "water change", "map-streets": "roads and buildings", "shore-pacific": "yearly shorelines",
+    ...Object.fromEntries(Object.keys(PHOTO_SOURCES).map((id) => [id, "aerial photo, which may not cover this place"])) };
+  const sayMap = statusLine(part("map-status"), part("map-status-text"), button("map-again"));
+  const watch = watched && watchMap(watched, () => mapNames, ({ loading, failed }) => {
+    if (loading.length) sayMap(`Loading the ${joined(loading)}…`);
+    else sayMap(failed.length ? `Some of the map could not be loaded: ${joined(failed)}.` : "", failed.length > 0);
+  });
+  button("map-again").addEventListener("click", () => { sayMap(""); watch.retry(); });
   listPhotos();
   shore = new ShorePanel(app, site, container, { step, changed: refresh });
   pair = new SurveyPair(app, container, { step, compared: showPair, status: (words) => { part("status").textContent = words; }, begin: () => {
@@ -1007,7 +1020,7 @@ export function render(container, app) {
       const check = () => {
         if (!map.isSourceLoaded("map-streets") || !map.areTilesLoaded()) return;
         times++;
-        if (times === 2) done(true);
+        if (times === 2) done(!watch.failed("map-streets")); // a failure would look the same as "nothing here"
         else map.triggerRepaint();
       };
       function done(good) { clearTimeout(giveUp); map.off("idle", check); resolve(good); }
@@ -1291,6 +1304,7 @@ export function render(container, app) {
     for (const each of [drawer, ...measurers]) each.remove();
     watched?.off("styledata", drawMaps);
     watched?.off("moveend", listPhotos);
+    watch?.stop();
     shore.close();
     site.background(mapSources, mapLayers, new Set());
     for (const forget of protocols) forget();

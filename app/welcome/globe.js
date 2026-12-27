@@ -12,6 +12,7 @@ import { setsAt, usCoastSets } from "../plugins/fluxatlas/us-coast.js";
 import { placeSearch } from "../plugins/fluxatlas/find-place.js";
 import { waterNear, waterTile } from "../plugins/fluxatlas/water.js";
 import { uploadPanel } from "./upload.js";
+import { joined, statusLine, watchMap } from "../plugins/fluxatlas/map-status.js";
 
 const $ = (selector) => document.querySelector(selector);
 const here = (path) => new URL(path, import.meta.url).href;
@@ -28,6 +29,9 @@ const HEIGHTS = {
 const DELTA = { center: [-135.45, 69.617], zoom: 10.6 };
 // Muted, so that the water colours stand out.
 const LAND = landColours([[0, "#39443c"], [200, "#4b5142"], [800, "#6a614d"], [2000, "#857a6a"], [4000, "#b5b0a8"], [6000, "#dddcda"]]);
+// What the status line calls each layer. Their sources have the same names.
+const LAYER_NAMES = { earth: "satellite picture", close: "satellite picture", depth: "sea floor", relief: "relief", water: "water change",
+  example: "example", montt: "height change", "delta-before": "pictures of the island", "delta-after": "pictures of the island" };
 const SITE_ZOOM = 12; // closer than this, a visitor is looking at a site
 
 export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpen }) {
@@ -138,7 +142,7 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
     const near = providersAt(place);
     if (near.some(({ dated }) => dated)) return true;
     if (!near.some(({ where }) => where === "unitedStates")) return false;
-    coast ??= usCoastSets().catch(() => []);
+    coast ??= usCoastSets().catch(() => { coast = undefined; return []; }); // the next place asks again
     return new Set(setsAt(await coast, place).map(({ year }) => year)).size > 1;
   }
   // Two public surveys of the place in view, and no scan.
@@ -190,6 +194,7 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
     map.setLayoutProperty("water", "visibility", stop || years || (heights && !low.showsChange) ? "none" : "visible");
     map.setLayoutProperty("example", "visibility", years || heights ? "none" : "visible");
     $("#water-key").hidden = Boolean(stop) || years || heights;
+    if (ownPictures()) say("");
     const relief = base === "relief";
     for (const id of ["depth", "relief", "shade"]) map.setLayoutProperty(id, "visibility", relief ? "visible" : "none");
     // The close-up satellite picture is blank at the glacier, because of cloud, so the map fades to dark.
@@ -206,6 +211,15 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
       refresh();
     });
   }
+
+  // Says what is loading and what failed. "Height above water" and "Through the years" have their own lines for this.
+  const say = statusLine($("#globe-status"), $("#globe-status-text"), $("#globe-again"));
+  const watch = watchMap(map, () => (ownPictures() ? {} : Object.fromEntries(Object.entries(LAYER_NAMES)
+    .filter(([id]) => map.getLayer(id) && map.getLayoutProperty(id, "visibility") !== "none"))), ({ loading, failed }) => {
+    if (loading.length) { if (exploring) say(`Loading the ${joined(loading)}…`); } // the turning globe is always loading a little
+    else say(failed.length ? `Some of the map could not be loaded: ${joined(failed)}.` : "", failed.length > 0);
+  });
+  $("#globe-again").addEventListener("click", () => { say(""); watch.retry(); });
 
   // The two pictures of the island take turns.
   const deltaFade = fader($("#delta-fade"), (early) => {
@@ -365,7 +379,7 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
     body.replaceChildren();
     add(body, "h3", "Looking…");
     const [water, terrain] = await Promise.allSettled([
-      waterNear(lng, lat), findLidar(lng, lat)]);
+      waterNear(lng, lat, AbortSignal.timeout(20_000)), findLidar(lng, lat)]);
     if (mine !== asked) return;
     show(water, terrain);
   }

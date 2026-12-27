@@ -10,6 +10,7 @@ const $ = (selector) => document.querySelector(selector);
 // below is the layer that the pictures go under. onYear is told the year of each picture, or null if it is not known.
 export function pictureHistory(map, below, onYear) {
   const [bar, slider, title, about, play, another] = ["", "-slider", "-title", "-about", "-play", "-another"].map((name) => $(`#history${name}`));
+  const again = $("#history-again");
   let on = false;
   let place = null; // where the pictures are of
   let stops = [];
@@ -41,7 +42,8 @@ export function pictureHistory(map, below, onYear) {
     shown = shown.filter((id) => keep.includes(id));
   }
 
-  function say(heading, text) {
+  function say(heading, text, retry = false) {
+    again.hidden = !retry;
     title.textContent = heading;
     about.textContent = text;
   }
@@ -71,7 +73,7 @@ export function pictureHistory(map, below, onYear) {
     map.once("idle", () => {
       if (!on || shown.at(-1) !== now.id) return; // another picture was chosen meanwhile
       clear([now.id]);
-      if (!arrived.has(now.id)) say(stop.title, "This picture could not be drawn. Try another day or year.");
+      if (!arrived.has(now.id)) say(stop.title, "This picture could not be drawn. Try another day or year.", true);
       else say(stop.title, now.about + (failed ? " Some satellites could not be reached." : ""));
       if (playing) timer = setTimeout(next, PLAY_MS);
     });
@@ -124,7 +126,7 @@ export function pictureHistory(map, below, onYear) {
     ({ stops, failed } = found);
     if (!stops.length) {
       if (failed) place = null; // so that moving the map tries again
-      return say("Through the years", failed ? "The picture catalogue did not answer. Move the map to try again." : "No clear pictures were found here.");
+      return say("Through the years", failed ? "The picture catalogue did not answer." : "No clear pictures were found here.", failed);
     }
     bar.classList.remove("empty");
     slider.max = stops.length - 1;
@@ -149,6 +151,11 @@ export function pictureHistory(map, below, onYear) {
     step();
   });
   another.addEventListener("click", () => { setPlaying(false); day++; show(); });
+  again.addEventListener("click", () => {
+    if (!stops.length) return look();
+    clear();
+    show();
+  });
   map.on("moveend", look);
 
   return {

@@ -110,7 +110,11 @@ export function quietLand(data, shade) {
 // Both are for the map's protocol list, under the names gem15 and gebco. Addresses look like gem15://z/x/y
 export async function reliefTile({ url }, { signal }) {
   const [z, x, y] = url.slice("gem15://".length).split("/").map(Number);
-  const tile = await (await openArchive()).getZxy(z, x, y, signal);
+  const opened = openArchive();
+  const tile = await (await opened).getZxy(z, x, y, signal).catch((error) => {
+    if (!signal?.aborted && archive === opened) archive = undefined; // the reader does not recover, so the next try starts a new one
+    throw error;
+  });
   // An empty pixel reads as far below 0 m, so a missing tile is cleared like water.
   return { data: await editPixels(tile && new Blob([tile.data]), (data) => clearWater(data)) };
 }

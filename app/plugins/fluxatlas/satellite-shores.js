@@ -45,7 +45,11 @@ export async function pacificTile({ url }, { signal }) {
     script.onerror = () => { archive = undefined; reject(new Error("the shoreline reader could not load")); };
     document.head.append(script);
   });
-  const tile = await (await archive).getZxy(z, x, y, signal);
+  const opened = archive;
+  const tile = await (await opened).getZxy(z, x, y, signal).catch((error) => {
+    if (!signal?.aborted && archive === opened) archive = undefined; // the reader does not recover, so the next try starts a new one
+    throw error;
+  });
   return { data: tile ? tile.data : new ArrayBuffer(0) };
 }
 

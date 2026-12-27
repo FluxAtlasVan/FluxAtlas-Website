@@ -1,25 +1,28 @@
 // The public page. The workbench is the real app, opened in a frame over this page.
 import { fader } from "./fade.js";
+import { statusLine } from "../plugins/fluxatlas/map-status.js";
 
 const $ = (selector) => document.querySelector(selector);
 
 // The example: numbers come from sample/result.json, which sample/make.py writes.
 // The page already holds the same numbers, for the moment before this runs. A test keeps them equal.
 const here = (path) => new URL(path, import.meta.url).href; // the page and the app may be in different folders
-const { volume, retreat, corners } = await (await fetch(here("sample/result.json"))).json();
+const example = fetch(here("sample/result.json")).then((response) => response.json());
 const round = (value, step) => (Math.round(value / step) * step).toLocaleString("en-CA");
 const figure = (target, value, range) => {
   const small = document.createElement("small");
   small.textContent = ` ± ${range}`;
   target.replaceChildren(value, small);
 };
-figure($("#retreat"), retreat.mean_m.toFixed(1), `${retreat.range_m.toFixed(1)} m`);
-figure($("#volume"), round(-volume.net_m3, 100), `${round(volume.range_m3, 100)} m³`);
+example.then(({ volume, retreat }) => {
+  figure($("#retreat"), retreat.mean_m.toFixed(1), `${retreat.range_m.toFixed(1)} m`);
+  figure($("#volume"), round(-volume.net_m3, 100), `${round(volume.range_m3, 100)} m³`);
+}).catch(() => {}); // the page has the numbers already, and everything else must still work
 $("#slider").addEventListener("input", ({ target }) => $("#compare").style.setProperty("--at", `${target.value}%`));
 
 // The scale bar, from the picture's real width. The picture fills its frame, so a phone sees less of it.
 const picture = $("#compare img");
-function drawScale() {
+function drawScale(corners) {
   const [[west, north], [east]] = corners;
   const metresWide = (east - west) * 111_320 * Math.cos((north * Math.PI) / 180);
   const { width, height } = $("#compare").getBoundingClientRect();
@@ -28,7 +31,8 @@ function drawScale() {
   $("#example-scale").textContent = `${metres} m`;
   $("#example-scale").style.width = `${(metres / metresWide) * shownWide}px`;
 }
-picture.decode().then(() => new ResizeObserver(drawScale).observe($("#compare")));
+Promise.all([example, picture.decode()]).then(([{ corners }]) => new ResizeObserver(() => drawScale(corners)).observe($("#compare")))
+  .catch(() => { $("#example-scale").hidden = true; });
 
 // The left side fades between an aerial photo and the lidar, resting 3 seconds on each. The
 // photo's terms are not settled (see web/README.md). Without it, only the lidar shows.
@@ -79,20 +83,43 @@ function frameFor(kind) {
     frame.ready = new Promise((resolve) => {
       window.addEventListener("message", ({ origin, source, data }) => {
         if (origin !== location.origin || source !== frame.contentWindow) return;
-        if (data === "fluxatlas-ready") resolve();
+        if (data === "fluxatlas-ready") { resolve(); frame.started = true; sayOpening(); }
         if (data === "fluxatlas-new") openWorkbench("own");
       });
     });
     $("#workbench").append(frame);
     frames[kind] = frame;
+    expect(frame);
   }
   return frames[kind];
 }
+
+// The workbench is a few MB, so its bar says when it is still coming, and offers another try when it does not come.
+const OPENS_WITHIN_MS = 30_000;
+const opening = statusLine($("#workbench-status"), $("#workbench-status-text"), $("#workbench-again"));
+const inFront = () => Object.values(frames).find(({ hidden }) => !hidden);
+function sayOpening() {
+  const frame = inFront();
+  if (!frame || frame.started) opening("");
+  else if (frame.late) opening("The workbench has not opened. Check your connection.", true);
+  else opening("Opening the workbench…");
+}
+function expect(frame) {
+  frame.late = false;
+  setTimeout(() => { frame.late = true; sayOpening(); }, OPENS_WITHIN_MS);
+}
+$("#workbench-again").addEventListener("click", () => {
+  const frame = inFront();
+  frame.src = frame.src; // loads it again. What was meant for it is still waiting in frame.ready
+  expect(frame);
+  sayOpening();
+});
 
 // Shows one workbench and hides the others.
 function bringForward(kind) {
   const chosen = frameFor(kind);
   for (const frame of Object.values(frames)) frame.hidden = frame !== chosen;
+  sayOpening();
   return chosen;
 }
 
@@ -190,8 +217,23 @@ new IntersectionObserver(([entry]) => $("#header").classList.toggle("dark", entr
 new IntersectionObserver(async ([entry], observer) => {
   if (!entry.isIntersecting) return;
   observer.disconnect();
-  const { startGlobe } = await import("./globe.js");
-  startGlobe({ openWorkbench, prepareWorkbench, workbenchOpen });
+  const say = statusLine($("#globe-status"), $("#globe-status-text"), $("#globe-again"));
+  const explore = $("#explore");
+  let early = false; // someone pressed the button before the globe was there
+  const press = () => { early = true; say("Loading the globe…"); };
+  explore.addEventListener("click", press);
+  try {
+    const { startGlobe } = await import("./globe.js");
+    await startGlobe({ openWorkbench, prepareWorkbench, workbenchOpen });
+    explore.removeEventListener("click", press);
+    if (early) { say(""); explore.click(); }
+  } catch (error) {
+    console.error(error);
+    explore.removeEventListener("click", press);
+    explore.hidden = true;
+    say("The globe could not start. Check your connection, or try another browser.", true);
+    $("#globe-again").addEventListener("click", () => location.reload()); // a browser may remember that a script failed
+  }
 }, { rootMargin: "60% 0px" }).observe(globe);
 
 // Someone who came straight to the workbench's address, or reloaded it.

@@ -1,4 +1,5 @@
 // Draws yearly satellite shorelines over the pictures in history.js, with the line of the picture's year on top.
+import { watchMap } from "../plugins/fluxatlas/map-status.js";
 import { australianShores, pacificTile, shoreLayers, shoresAt } from "../plugins/fluxatlas/satellite-shores.js";
 
 const LOADS_FROM = 12; // Australia sends whole lines, so a wider view would be slow
@@ -7,6 +8,7 @@ const $ = (selector) => document.querySelector(selector);
 export function shorelines(map, addProtocol) {
   addProtocol("pacific", pacificTile);
   const [box, part, note] = [$("#history-shores"), $("#history-shore"), $("#history-shore-note")];
+  const again = $("#history-shore-again");
   let on = false;
   let year = null;
   let here = null; // the agency whose lines cover the middle of the map
@@ -30,9 +32,21 @@ export function shorelines(map, addProtocol) {
     for (const layer of drawn.layers) map.addLayer(layer);
   }
 
-  const words = (text) => { note.textContent = text; };
+  const words = (text, retry = false) => {
+    if (note.textContent !== text) note.textContent = text;
+    again.hidden = !retry;
+  };
   const explain = () => words(`${here.label}. Average sea level each year, so a cliff shows its foot, not its top. ` +
     "White: the picture's year. Dots: red where the shore moves back, blue where it moves out.");
+
+  // The Pacific's lines come as map tiles. Australia's are fetched in refresh(), which says so itself.
+  const watch = watchMap(map, () => (here?.id === "pacific" ? { "shore-pacific": "shorelines" } : {}), ({ loading, failed }) => {
+    if (here?.id !== "pacific") return;
+    if (loading.length) words("Loading the shorelines…");
+    else if (failed.length) words("Some of the shorelines could not be loaded.", true);
+    else explain();
+  });
+  again.addEventListener("click", () => (here?.id === "pacific" ? watch.retry() : refresh()));
 
   async function refresh() {
     const { lng, lat } = map.getCenter().wrap();
@@ -48,7 +62,7 @@ export function shorelines(map, addProtocol) {
     here = covering;
     if (here.id === "pacific") {
       if (changed || !drawn) draw();
-      return explain();
+      return watch.check();
     }
     const [west, south, east, north] = map.getBounds().toArray().flat();
     const [w, s, e, n] = loaded?.bounds ?? [0, 0, 0, 0];
@@ -68,7 +82,7 @@ export function shorelines(map, addProtocol) {
       draw();
       explain();
     } catch (error) {
-      if (!signal.aborted) words(`The shorelines could not be loaded (${error.message}). Move the map to try again.`);
+      if (!signal.aborted) words(`The shorelines could not be loaded (${error.name === "TimeoutError" ? "no answer" : error.message}).`, true);
     }
   }
 

@@ -1,6 +1,7 @@
 // "Height above water" on the globe: how far each place is above the river, lake or sea it drains to, alone or with
 // where water moved or where people live. Working that out needs the whole river basin, not one map tile, so it is
 // read, not calculated here. Far out, tiles made once by scripts/make_globe_tiles.py. From LIVE on, the public files.
+import { statusLine, watchMap } from "../plugins/fluxatlas/map-status.js";
 import "../plugins/fluxatlas/geotiff/geotiff.js"; // defines globalThis.GeoTIFF
 import { LIDAR } from "../plugins/fluxatlas/surroundings.js";
 
@@ -221,14 +222,7 @@ export function lowGround(map, addProtocol, below, changed) {
 
   // The line that says what the map is waiting for, or why part of it is blank.
   const [status, words, again] = ["#low-status", "#low-status-text", "#low-again"].map((id) => document.querySelector(id));
-  let failed = false;
-  let waiting; // so that quick views do not flicker
-  function say(text, retry = false) {
-    if (words.textContent !== text) words.textContent = text; // or a screen reader would repeat it
-    again.hidden = !retry;
-    status.classList.toggle("busy", text.endsWith("…"));
-  }
-  const loading = () => !map.isSourceLoaded(`low-${choice}`) || (choice === "change" && !map.isSourceLoaded("water"));
+  const say = statusLine(status, words, again);
   // Close in only: from far away the middle of the map says little about the rest.
   async function withoutData() {
     if (map.getZoom() < LIVE - 1 || !map.isSourceLoaded("low-coast")) return false;
@@ -237,31 +231,18 @@ export function lowGround(map, addProtocol, below, changed) {
     if (has(known, (Math.floor(lat) + 90) * 360 + Math.floor(lng) + 180)) return false;
     return !map.queryRenderedFeatures(map.project([lng, lat]), { layers: ["low-sea"] }).length; // the sea has none either
   }
-  async function check() {
+  const watched = () => (on ? { [`low-${choice}`]: "heights", ...(choice === "change" && { water: "water change" }) } : {});
+  const watch = watchMap(map, watched, async ({ loading, failed }) => {
     if (!on) return;
-    if (loading()) {
-      waiting ??= setTimeout(() => {
-        if (on && loading()) say({ height: "Loading heights…", change: "Loading heights and water change…", people: "Loading heights and people…" }[choice]);
-      }, 500);
-      return;
-    }
-    clearTimeout(waiting);
-    waiting = undefined;
-    if (failed) return say("Some of the map could not be loaded.", true);
+    if (loading.length) return say({ height: "Loading heights…", change: "Loading heights and water change…", people: "Loading heights and people…" }[choice]);
+    if (failed.length) return say("Some of the map could not be loaded.", true);
+    const [before, middle] = [choice, map.getCenter().toString()];
     const blank = await withoutData().catch(() => false);
-    if (on && !failed && !loading()) say(blank ? "There is no height data here." : "");
-  }
-  for (const event of ["sourcedata", "sourcedataloading", "moveend", "idle"]) map.on(event, check);
-  map.on("error", ({ sourceId }) => {
-    if (!on || sourceId !== `low-${choice}`) return;
-    failed = true;
-    check();
-  });
-  again.addEventListener("click", () => {
-    failed = false;
-    map.refreshTiles(`low-${choice}`);
-    check();
-  });
+    if (on && choice === before && map.getCenter().toString() === middle && map.isSourceLoaded(`low-${choice}`) && !Object.keys(watched()).some(watch.failed)) {
+      say(blank ? "There is no height data here." : "");
+    }
+  }, 500);
+  again.addEventListener("click", () => { say(""); watch.retry(); });
 
   function addLayers() {
     const attribution = "Height above water: ASF, from Copernicus WorldDEM-30. People: GHS-POP, EC JRC";
@@ -296,7 +277,7 @@ export function lowGround(map, addProtocol, below, changed) {
   for (const button of bar.querySelectorAll("[data-low]")) {
     button.addEventListener("click", () => {
       choice = button.dataset.low;
-      failed = false;
+      say("");
       for (const other of bar.querySelectorAll("[data-low]")) other.setAttribute("aria-pressed", other === button);
       show();
       changed();
@@ -304,7 +285,7 @@ export function lowGround(map, addProtocol, below, changed) {
   }
   return {
     set(value) {
-      if (value !== on) { failed = false; say(""); }
+      if (value !== on) say("");
       on = value;
       bar.hidden = !on;
       show();
