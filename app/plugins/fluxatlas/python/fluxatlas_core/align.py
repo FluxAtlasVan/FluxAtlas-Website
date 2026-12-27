@@ -1,9 +1,10 @@
 """Find the shift and turn that best place a scan on a baseline surface.
 
-Ported from an earlier FluxAtlas script (see research/), with one deliberate change: the
-refinement runs from many starting points and repeats until it stops improving. The
-original stopped wherever progress got small, which moved results by up to 38 cm (10 m
-from the scan centre) when the input changed by 0.01 mm or the start by half a metre.
+Ported from an earlier FluxAtlas script (see research/). The search is identical. The
+refinement was changed twice:
+- it runs from many starting points, because the original stopped at different places
+- it caps large errors instead of ignoring the worst 40% of the scan, because ignoring
+  them let a scan slide by metres while still looking good
 
 Method: turn the scan into a coarse height grid, try every shift and turn in the
 search range, then refine the best few on a finer grid and retry around the winner. Height is solved separately
@@ -23,8 +24,10 @@ YAW_LIMIT_DEG = 30.0
 YAW_STEP_DEG = 3.0
 COARSE_CELL_M, COARSE_MAX_CELLS = 0.4, 4000
 FINE_CELL_M, FINE_MAX_CELLS = 0.2, 15000
-EXTRA_STARTS = 47  # random starts within one search step of the best position found
+EXTRA_STARTS = 47  # random starts near the best position found
+EXTRA_REACH_M, EXTRA_REACH_DEG = 1.0, 5.0
 SEARCH_SHARE = 0.5  # rough share of the time spent in the search, for the progress report
+ERROR_CAP_M = 0.10
 KEPT_FRACTION = 0.6  # the error uses the best-fitting 60% of cells; changed ground is ignored
 MIN_COVERAGE = 0.5  # at least half of the scan must land on known baseline cells
 
@@ -118,6 +121,18 @@ def _misfit(shift, cells, centre, sampler):
     return float(np.sqrt(np.mean(size**2))), float(median), coverage
 
 
+def _capped_error(shift, cells, centre, sampler):
+    """The score used to refine: like an RMS, but no cell counts for more than about 10 cm.
+
+    Unlike _misfit it never ignores cells, so a scan cannot slide until its bad parts are hidden.
+    """
+    difference, coverage = _differences(shift, cells, centre, sampler)
+    if coverage < MIN_COVERAGE:
+        return 1e6  # not infinite: the optimiser cannot subtract infinities
+    squared = ((difference - np.median(difference)) / ERROR_CAP_M) ** 2
+    return float(ERROR_CAP_M * np.sqrt(np.mean(squared / (1 + squared))))
+
+
 def _search(cells, centre, sampler, on_progress):
     shifts = np.arange(-SEARCH_M, SEARCH_M + 1e-9, STEP_M)
     yaws = np.radians(np.arange(-YAW_LIMIT_DEG, YAW_LIMIT_DEG + 1e-9, YAW_STEP_DEG))
@@ -150,8 +165,7 @@ def _distinct_minima(errors, shifts, yaws):
 def _refine(start, cells, centre, sampler):
     """Improve one position, starting again from each answer until the error stops falling."""
     def error(shift):
-        value = _misfit(shift, cells, centre, sampler)[0]
-        return value if np.isfinite(value) else 1e6  # the optimiser cannot subtract infinities
+        return _capped_error(shift, cells, centre, sampler)
 
     first_steps = np.array([[0, 0, 0], [0.3, 0, 0], [0, 0.3, 0], [0, 0, np.radians(1)]])
     best, best_error = np.asarray(start, float), np.inf
@@ -209,7 +223,7 @@ def _align(scan, baseline, on_progress):
     winner = min(refined, key=lambda r: r[0])[1]
     random = np.random.RandomState(2)  # fixed, so the same files always give the same answer
     for i in range(EXTRA_STARTS):
-        nearby = random.uniform(-1, 1, 3) * [STEP_M, STEP_M, np.radians(YAW_STEP_DEG)]
+        nearby = random.uniform(-1, 1, 3) * [EXTRA_REACH_M, EXTRA_REACH_M, np.radians(EXTRA_REACH_DEG)]
         refined.append(_refine(winner + nearby, fine, centre, sampler))
         on_progress(SEARCH_SHARE + (1 - SEARCH_SHARE) * (i + 1) / EXTRA_STARTS)
     distinct = _distinct(refined)

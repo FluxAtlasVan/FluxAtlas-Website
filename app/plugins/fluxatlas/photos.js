@@ -70,6 +70,8 @@ export const PHOTO_HOSTS = [...new Set(PHOTOS.map(({ address }) => address.split
 
 // Photos of a place, newest first.
 export const photosAt = (point) => PHOTOS.filter(({ where }) => inside(OUTLINES[where], point));
+// The one to place a client's photo by: recent enough to look like it. Undefined where an agency shares only old ones.
+export const recentAt = (point) => photosAt(point).find(({ label }) => /newest$|, 20[12]\d$/.test(label));
 
 const bounds = (rings) => [[0, Math.min], [1, Math.min], [0, Math.max], [1, Math.max]]
   .map(([axis, most]) => most(...rings.flat().map((corner) => corner[axis])));

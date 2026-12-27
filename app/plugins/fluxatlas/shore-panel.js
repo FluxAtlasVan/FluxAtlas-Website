@@ -18,7 +18,7 @@ export const SHORE_PANEL = `
       <label>Or open drone photos and trace on them (.jpg)
         <input name="shore-photos" type="file" accept=".jpg,.jpeg" multiple></label>
       <p class="fluxatlas-small">Use files straight from the memory card: the drone writes its place, height and direction into them. They are
-        opened on this computer and never sent.</p>
+        opened on this computer and never sent. To place them, public pictures of the area are fetched, so their providers can see which area.</p>
       <div data-part="shore-photos-note" role="status"></div>
       <label>Year of the photo <input name="shore-year" type="number" min="1850" max="2100" step="1"></label>
       <button type="button" data-action="shore-trace">Trace an edge</button>
@@ -51,8 +51,13 @@ export const SHORE_PANEL = `
 `;
 
 // What to say about a drone photo that was laid on the map.
-export const ownWords = (name, { within_m }) => `${name}: on the map, from what the drone wrote down. It can be about ${Math.ceil(within_m)} m off. ` +
-  "Follow the top of the bank: the photo is drawn as if the ground were level, so lower ground is further off.";
+export const ownWords = (name, { within_m, placed: { on, not, terrain, water, turn, east, north } }) => (on
+  ? `${name}: on the map, lined up with ${on}. That moved it ${Math.hypot(east, north).toFixed(0)} m and turned it ${Math.abs(turn).toFixed(0)}° from what the drone wrote down. ` +
+    `Two parts of its land agree to within ${Math.ceil(within_m)} m. The other picture can itself be metres off. ` +
+    (water ? "Water, and 30 m of land beside it, was not used. " : "No water was found in it, so a bank that moved may have been used too. Check that roads or rocks line up. ") +
+    (terrain ? "Public lidar gave the shape of the ground. " : "")
+  : `${name}: on the map, from what the drone wrote down. It can be about ${Math.ceil(within_m)} m off. It was not lined up with another picture, because ${not}. `) +
+  `Follow the top of the bank${terrain ? ": the beach below it can be drawn a few metres off" : ": the photo is drawn as if the ground were level, so lower ground is further off"}.`;
 
 // What was found about one photo.
 export function shiftWords(label, { failed, refused, within, east, north, turn }) {
@@ -217,7 +222,7 @@ export class ShorePanel {
     for (const file of files) {
       const said = add(`Opening ${file.name}…`);
       const laid = await new Promise((resolve) => {
-        worker.onmessage = ({ data }) => resolve(data);
+        worker.onmessage = ({ data }) => (data.doing ? said.textContent = `Opening ${file.name}: ${data.doing}. This takes about 10 seconds…` : resolve(data));
         worker.onerror = () => resolve({ failed: "this browser could not open it" });
         worker.postMessage({ open: file });
       });

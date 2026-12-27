@@ -1,6 +1,6 @@
 // Lays a drone photo on the map from what the drone wrote into it (photo-details.js). Nothing here touches the page.
-// The ground is taken to be level, at the height of the take-off point unless another height is given. So a place that is
-// higher or lower than that is drawn out of place, by its height difference times how slanted the view of it is.
+// Unless the shape of the ground is given, it is taken to be level, at the height of the take-off point. A place that is higher or
+// lower than that is then drawn out of place, by its height difference times how slanted the view of it is.
 const LOWEST = 5; // metres above the ground. Below that, the height is too uncertain to work with
 const FLATTEST = -15; // degrees. A camera that looks closer to level than this sees too little ground well
 const STRAIGHT_DOWN = -85; // degrees, and steeper
@@ -57,19 +57,32 @@ function meets({ right, down, ahead }, focal, height, x, y) {
   return height * (1 + slant) * rad(TILT_ERROR) <= FARTHEST_M ? [east, north] : null;
 }
 
-// How the photo is to be drawn: { corners, width, height, source(column, row), cell_m, within_m }, or { refused }.
+// The move for layOut that turns and enlarges a photo about a point, and then shifts it. from: that point, in metres east and north
+// of the camera. layOut turns about the camera itself.
+export function moveAbout([e, n], { turn, larger, east, north }) {
+  const [c, s] = [Math.cos(rad(turn)) * larger, Math.sin(rad(turn)) * larger];
+  return { turn, larger, east: east + e - (e * c + n * s), north: north + n - (n * c - e * s) };
+}
+
+// How the photo is to be drawn: { corners, columns, rows, source(column, row), west, north, cell_m, within_m }, or { refused }.
+// west and north: its top left, in metres from the camera.
 // corners: [lng, lat] of the drawing's top left, top right, bottom right and bottom left. source gives the photo's pixel for one of
-// the drawing's, or null. within_m: about how far off the middle can be. move: { east, north, turn } corrects the record.
-export function layOut(details, { ground = 0, move = {} } = {}) {
+// the drawing's, or null. within_m: about how far off the middle can be. move: { east, north, turn, larger } corrects the record: metres, degrees clockwise, and
+// the share by which the camera was higher than it says. shape(east, north): the ground's height there, in metres above or below the
+// level that the camera's height is counted from.
+export function layOut(details, { ground = 0, move = {}, shape } = {}) {
   const problem = cannotPlace(details, ground);
   if (problem) return refuse(problem);
   const { width, height, lat, lng, above, focal } = details;
-  const up = above - ground;
+  const up = (above - ground) * (move.larger ?? 1);
   const best = looking(details);
   const view = directions({ ...best, yaw: best.yaw + (move.turn ?? 0) });
+  const rise = shape ? (e, n) => Math.min(up - LOWEST, shape(e + (move.east ?? 0), n + (move.north ?? 0))) : () => 0;
   const seen = [];
   for (let i = 0; i <= 40; i++) for (let j = 0; j <= 40; j++) {
-    const at = meets(view, focal, up, (i / 40 - 0.5) * width, (j / 40 - 0.5) * height);
+    const [x, y] = [(i / 40 - 0.5) * width, (j / 40 - 0.5) * height];
+    let at = meets(view, focal, up, x, y);
+    if (at) at = meets(view, focal, up - rise(...at), x, y); // close enough for how far the photo reaches
     if (at) seen.push(at);
   }
   if (seen.length < 100) return refuse("Too little of the ground in this photo is close enough to place.");
@@ -82,13 +95,14 @@ export function layOut(details, { ground = 0, move = {} } = {}) {
   const { right, down, ahead } = view;
   const source = (column, row) => {
     const [e, n] = [west + (column + 0.5) * cell, north - (row + 0.5) * cell];
-    const deep = e * ahead[0] + n * ahead[1] - up * ahead[2];
-    if (deep <= 0 || up * (1 + (e * e + n * n) / (up * up)) * rad(TILT_ERROR) > FARTHEST_M) return null;
-    const x = (focal * (e * right[0] + n * right[1] - up * right[2])) / deep + width / 2;
-    const y = (focal * (e * down[0] + n * down[1] - up * down[2])) / deep + height / 2;
+    const below = up - rise(e, n); // the camera's height above this place
+    const deep = e * ahead[0] + n * ahead[1] - below * ahead[2];
+    if (deep <= 0 || below * (1 + (e * e + n * n) / (below * below)) * rad(TILT_ERROR) > FARTHEST_M) return null;
+    const x = (focal * (e * right[0] + n * right[1] - below * right[2])) / deep + width / 2;
+    const y = (focal * (e * down[0] + n * down[1] - below * down[2])) / deep + height / 2;
     return x >= 0 && y >= 0 && x < width && y < height ? [x, y] : null;
   };
   const middle = meets(view, focal, up, 0, 0) ?? seen[seen.length >> 1];
   const tilt = up * (1 + (middle[0] ** 2 + middle[1] ** 2) / up ** 2) * rad(TILT_ERROR);
-  return { corners: [place(west, north), place(east, north), place(east, south), place(west, south)], columns, rows, source, cell_m: cell, within_m: Math.hypot(GPS_M, 2 * tilt) };
+  return { corners: [place(west, north), place(east, north), place(east, south), place(west, south)], columns, rows, source, west, north, cell_m: cell, within_m: Math.hypot(GPS_M, 2 * tilt) };
 }

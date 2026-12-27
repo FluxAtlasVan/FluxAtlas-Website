@@ -6,9 +6,12 @@
 //      changed too much, they end up in different places, and the photo is refused.
 // photo-match.js does the same job for old aerial photos, which cover more ground, have no turn, and are placed by a shift alone.
 
+import { widened } from "./photo-water.js";
+
 const APART_M = 3; // the halves must agree to this at the middle of the photo
 const APART_TURN = 2; // and to this many degrees
 const BEHIND_M = 5; // land closer to the edge than this is left out
+const STRIP_M = 30; // land closer to water than this is left out while no edge was traced
 const LEAST_M2 = 4000;
 const LEAST = 0.1; // how alike a half must be to its place, from 0 to 1
 const [TURNS, REACH_M] = [30, 60]; // how far the recorded direction and place may be off
@@ -243,18 +246,15 @@ export function stretches(photo, size, edge) {
   return [1, -1].map((side) => photo.map((v, i) => (side * (along(i) - middle) > 0 ? v : NaN)));
 }
 
+// The two halves of a photo's land, one after the other along the line, each find their own place, and must agree.
 // Returns { turn, larger, east, north, apart, halves }: how to turn (degrees clockwise), enlarge and move (metres) the photo about
-// the middle of the square so that it lies on the picture. Or { refused }. photo and picture: size x size cells of cell_m, north up.
-// edges: the line traced on the photo and the one on the picture, and land: a place on land. All as [column, row].
-export function fitPhoto(wholePhoto, wholePicture, { size, cell_m: cell, edges: [mine, theirs], land }, onProgress = () => {}) {
-  const [photo, picture] = [[wholePhoto, mine], [wholePicture, theirs]].map(([grey, edge]) => landOnly(grey, size, { edge, land, behind: BEHIND_M / cell }));
-  const ground = photo.reduce((sum, v) => sum + !Number.isNaN(v), 0) * cell ** 2;
-  if (ground < LEAST_M2) return { refused: `the photo shows only ${ground.toFixed(0)} m² of land behind the edge, and about ${LEAST_M2} m² is needed` };
+// the middle of the square so that it lies on the picture. Or { refused }.
+function agreed(photo, picture, line, { size, cell_m: cell }, onProgress) {
   // Every turn first, then finer ones near the best.
   const search = matcher(picture, size, Math.round(REACH_M / cell), 8 / cell);
   const better = (one, other) => (other && other.score > one.score ? other : one);
   const found = [];
-  for (const [i, half] of stretches(photo, size, mine).entries()) {
+  for (const [i, half] of stretches(photo, size, line).entries()) {
     const first = search(half, range(-TURNS + 2, TURNS - 2, COARSE), [1]);
     onProgress((3 * i + 2) / 6);
     if (!first) return { refused: "too little of the photo's land lies over the other picture" };
@@ -270,4 +270,34 @@ export function fitPhoto(wholePhoto, wholePicture, { size, cell_m: cell, edges: 
   if (found.some(({ score, first, next }) => score < LEAST || first <= next)) return { refused: "too little of the ground looks the same in both", ...facts };
   if (apart > APART_M || Math.abs(a.turn - b.turn) > APART_TURN) return { refused: "two stretches of its land do not agree on where it belongs", ...facts };
   return { turn: (a.turn + b.turn) / 2, larger: (a.larger + b.larger) / 2, east: ((a.right + b.right) / 2) * cell, north: (-(a.down + b.down) / 2) * cell, ...facts };
+}
+
+const areaOf = (photo, cell) => photo.reduce((sum, v) => sum + !Number.isNaN(v), 0) * cell ** 2;
+
+// Lines up a photo with a picture by the land behind the edge that was traced on each. photo and picture: size x size cells of
+// cell_m, north up. edges: the line on the photo and the one on the picture, and land: a place on land. All as [column, row].
+export function fitPhoto(wholePhoto, wholePicture, { size, cell_m: cell, edges: [mine, theirs], land }, onProgress = () => {}) {
+  const [photo, picture] = [[wholePhoto, mine], [wholePicture, theirs]].map(([grey, edge]) => landOnly(grey, size, { edge, land, behind: BEHIND_M / cell }));
+  const ground = areaOf(photo, cell);
+  if (ground < LEAST_M2) return { refused: `the photo shows only ${ground.toFixed(0)} m² of land behind the edge, and about ${LEAST_M2} m² is needed` };
+  return agreed(photo, picture, mine, { size, cell_m: cell }, onProgress);
+}
+
+// The same before anything was traced. water: 1 where the photo shows water. That, and a strip of land beside it, is left out,
+// because the bank is most likely there, and it may have moved.
+export function placePhoto(wholePhoto, picture, { size, cell_m: cell, water }, onProgress = () => {}) {
+  const near = widened(water, size, size, Math.round(STRIP_M / cell));
+  const photo = wholePhoto.map((v, i) => (near[i] ? NaN : v));
+  const ground = areaOf(photo, cell);
+  if (ground < LEAST_M2) return { refused: `only ${ground.toFixed(0)} m² of its land is more than ${STRIP_M} m from water, and about ${LEAST_M2} m² is needed` };
+  return agreed(photo, picture, longWay(photo, size), { size, cell_m: cell }, onProgress);
+}
+
+// The direction in which the known part of a photo is longest, as a line. Cut across it, the two halves are the most compact.
+function longWay(photo, size) {
+  const sum = [0, 0, 0, 0, 0, 0];
+  photo.forEach((v, i) => { if (!Number.isNaN(v)) { const [x, y] = [i % size, Math.floor(i / size)]; [1, x, y, x * x, y * y, x * y].forEach((part, k) => { sum[k] += part; }); } });
+  const [count, x, y, xx, yy, xy] = sum;
+  const angle = Math.atan2(2 * (xy / count - (x * y) / count ** 2), xx / count - (x / count) ** 2 - (yy / count - (y / count) ** 2)) / 2;
+  return [[0, 0], [Math.cos(angle), Math.sin(angle)]];
 }
