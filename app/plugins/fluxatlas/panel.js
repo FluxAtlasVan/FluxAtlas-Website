@@ -19,7 +19,8 @@ const CLOSE_ENOUGH = 13; // zoom
 const PANEL = `
   <div class="fluxatlas">
     <p class="fluxatlas-note" data-part="guide"></p>
-    <section>
+    <button type="button" data-action="new" hidden>Start a new comparison</button>
+    <section data-part="begin">
       <h3 id="fluxatlas-start">What do you have?</h3>
       <div class="fluxatlas-start" role="group" aria-labelledby="fluxatlas-start">
         <button type="button" data-start="scan"><strong>A phone scan</strong>Measure what changed since a baseline</button>
@@ -38,8 +39,8 @@ const PANEL = `
         <label>FluxAtlas files <input name="project" type="file" accept=".fluxatlas" multiple></label>
         <p class="fluxatlas-small">Did you save a project after each visit to a site? Choose them all at once to see when its edge moved.</p>
       </details>
-      <p data-part="project-info"></p>
     </section>
+    <p data-part="project-info"></p>
 
     <section>
       <details data-part="maps">
@@ -81,10 +82,11 @@ const PANEL = `
     </section>
 ${SHORE_PANEL}${PAIR_PANEL}${BLUFF_PANEL}
     <section data-for="scan">
-      <h3>1. Scan</h3>
+      <details data-step="1">
+      <summary><h3>1. Scan</h3> <span data-part="done-1"></span></summary>
       <label>Scan (.las, .laz), or a model (.glb, .ply, .obj) in metres <input name="scan" type="file" accept=".las,.laz,.glb,.ply,.obj"></label>
-      <p class="fluxatlas-small">The scan stays on this computer. The background maps come from outside, so their providers can see which
-        area you look at. To keep a place private, untick everything under Background maps first.</p>
+      <p class="fluxatlas-small">Your scan never leaves this computer. Map providers can see the area you view. To keep a place private,
+        first untick everything under Background maps.</p>
       <p data-part="scan-info"></p>
       <div class="fluxatlas-warning" data-part="unplaced" hidden>
         <p>This file does not say where it was made. FluxAtlas can look for its place by the shape of the ground:</p>
@@ -95,10 +97,13 @@ ${SHORE_PANEL}${PAIR_PANEL}${BLUFF_PANEL}
       <p data-part="placed" hidden></p>
       <p class="fluxatlas-warning" data-part="scan-twice" hidden></p>
       <label>Day it was scanned <input name="scan-date" type="date"></label>
+      </details>
     </section>
 
     <section data-for="scan">
-      <h3>2. Baseline</h3>
+      <details data-step="2">
+      <summary><h3>2. Baseline</h3> <span data-part="done-2"></span></summary>
+      <p>The earlier survey or scan to compare with.</p>
       <label>Your survey: GeoTIFF, or .bin with .hdr
         <input name="survey" type="file" accept=".tif,.tiff,.bin,.hdr" multiple></label>
       <label>Or your first scan of this place (.las, .laz)
@@ -107,8 +112,7 @@ ${SHORE_PANEL}${PAIR_PANEL}${BLUFF_PANEL}
         <input name="first-date" type="date"></label>
       <p>Or public lidar, where a country shares it:</p>
       <button type="button" data-action="search">Find public terrain</button>
-      <p class="fluxatlas-small" data-part="who">Only the mapping agencies that cover the place, or the
-        companies that host their maps, are asked. They will see roughly where the scan is. The scan itself is never sent.</p>
+      <p class="fluxatlas-small" data-part="who">The agencies asked will see roughly where the scan is.</p>
       <div data-part="sources" hidden>
         <select aria-label="Public terrain found"></select>
         <button type="button" data-action="stream">Use this terrain</button>
@@ -117,13 +121,14 @@ ${SHORE_PANEL}${PAIR_PANEL}${BLUFF_PANEL}
       <p data-part="baseline-info"></p>
       <p class="fluxatlas-warning" data-part="first-twice" hidden></p>
       <button type="button" data-action="place" hidden>Find where it belongs</button>
+      </details>
     </section>
 
     <section data-for="scan">
-      <h3>3. Stable ground</h3>
-      <p>Outline ground that has not moved since the baseline, as it appears on the scan. Include
-        slopes or bumps, not only flat ground. Reach 30 m or more behind the edge if the scan
-        does. A bank 3 m high or more is left out by itself, in case it moved.</p>
+      <details data-step="3">
+      <summary><h3>3. Stable ground</h3> <span data-part="done-3"></span></summary>
+      <p>Outline ground that has not moved since the baseline. Include slopes or bumps, and reach 30 m or more behind the edge
+        if the scan does. A bank 3 m high or more is left out by itself.</p>
       <button type="button" data-action="draw">Draw an area</button>
       <button type="button" data-action="clear">Clear</button>
       <p data-part="areas"></p>
@@ -132,10 +137,12 @@ ${SHORE_PANEL}${PAIR_PANEL}${BLUFF_PANEL}
       <p data-part="structures"></p>
       <label class="fluxatlas-inline"><input name="whole" type="checkbox">
         Nothing in this scan has moved</label>
+      </details>
     </section>
 
     <section data-for="scan">
-      <h3>4. Align</h3>
+      <details data-step="4">
+      <summary><h3>4. Align</h3> <span data-part="done-4"></span></summary>
       <div class="fluxatlas-warning" data-part="undercut" hidden>
         <p><strong>Is this bank undercut?</strong> Ground that seems to be drawn twice, orange on the map, can also be a bank that is
           hollow underneath.</p>
@@ -143,6 +150,7 @@ ${SHORE_PANEL}${PAIR_PANEL}${BLUFF_PANEL}
         <p data-part="undercut-note"></p>
       </div>
       <button type="button" data-action="align">Align scan</button>
+      </details>
       <p data-part="needed"></p>
     </section>
 
@@ -166,8 +174,8 @@ ${SHORE_PANEL}${PAIR_PANEL}${BLUFF_PANEL}
             <tr><th>Up</th><td><span data-value="d_up"></span> m</td></tr>
             <tr data-part="turn"><th>Turn (counterclockwise)</th><td><span data-value="yaw_deg"></span>°</td></tr>
             <tr><th data-part="sideways">Likely sideways error at the edge</th><td><span data-value="position_uncertainty_m"></span> m</td></tr>
-            <tr><th>Misfit, best 60%</th><td><span data-value="rms_m"></span> m</td></tr>
-            <tr><th data-part="left-out">Misfit on ground left out</th><td><span data-value="held_out_rms_m"></span> m</td></tr>
+            <tr><th>Typical gap, best-fitting 60% of the ground</th><td><span data-value="rms_m"></span> m</td></tr>
+            <tr><th data-part="left-out">Typical gap on ground kept out as a test</th><td><span data-value="held_out_rms_m"></span> m</td></tr>
             <tr><th>Stable ground used</th><td><span data-value="stable_m2"></span> m²</td></tr>
             <tr><th>Height reference</th><td><span data-value="height_reference"></span></td></tr>
           </table>
@@ -178,15 +186,11 @@ ${SHORE_PANEL}${PAIR_PANEL}${BLUFF_PANEL}
 
     <section data-part="measure" hidden>
       <h3 data-part="measure-title">5. Measure change</h3>
-      <p>The map shows height change since the baseline:</p>
       <div class="fluxatlas-ramp" data-part="ramp"></div>
       <p class="fluxatlas-ends"><span data-part="loss"></span><span>no change</span><span data-part="gain"></span></p>
       <p class="fluxatlas-warning" data-part="water-warning" hidden>Colours over water mean nothing. Surveys only guess at
         its surface.</p>
-      <p class="fluxatlas-small">The colours are see-through, here and on the map, so the ground shows behind
-        them. To change that, use Opacity for Height change in the Layers panel.</p>
       <div data-part="fade">
-        <p>See the ground on each date:</p>
         <div class="fluxatlas-fade"><span data-part="fade-from"></span>
           <input name="fade" type="range" min="0" max="100" value="0"><span data-part="fade-to"></span></div>
         <label class="fluxatlas-inline"><input name="colours" type="checkbox" checked> Show the change colours</label>
@@ -232,22 +236,20 @@ ${SHORE_PANEL}${PAIR_PANEL}${BLUFF_PANEL}
     </section>
 
     <section data-part="three" hidden>
-      <h3>6. Compare in 3D <span class="fluxatlas-tag">Experimental</span></h3>
-      <p>The map above has one height for each spot, so it cannot see under an overhang. This compares the whole
-        surface of two phone scans, undercuts included.</p>
+      <h3><span class="fluxatlas-number">6. </span>Compare in 3D <span class="fluxatlas-tag">Experimental</span></h3>
+      <p>Compares the whole surface of two phone scans, including under an overhang.</p>
       <p class="fluxatlas-warning" data-part="three-needs">This needs two phone scans. Choose your first scan as the baseline.</p>
       <button type="button" data-action="compare3d">Compare in 3D</button>
       <p data-part="three-result"></p>
       <button type="button" data-action="slice3d">Draw a line for a true cross-section</button>
       <p data-part="slice-info"></p>
       <div class="fluxatlas-section" data-part="slice"></div>
-      <p class="fluxatlas-small">It gives distances, not volumes. It has only been tested on made-up banks, so check it
-        against a tape measure before you rely on it. It cannot see even sinking of the whole scan, or ground that
-        plants hide or the phone missed. It is not kept in a saved project or a report yet.</p>
+      <p class="fluxatlas-small">Distances only, not volumes. Tested only on made-up banks, so check it against a tape measure. It
+        cannot see even sinking of the whole scan, or ground that plants hide or the phone missed. It is not kept in a saved project or a report yet.</p>
     </section>
 
     <section>
-      <p class="fluxatlas-small">Limits are provisional. Files stay on this computer. Built on
+      <p class="fluxatlas-small">Limits are provisional. Built on
         <a href="GEOLIBRE-LICENSE.txt" target="_blank">GeoLibre (MIT licence)</a>.</p>
     </section>
   </div>`;
@@ -377,7 +379,7 @@ export function render(container, app) {
       if (name !== "change") layer.style.backgroundImage = `url("${url}")`;
       layer.dataset.layer = name;
       layer.style.opacity = opacity;
-      if (name === "later") input("fade").value = 100 * opacity; // the Layers panel can change it too
+      if (name === "later") input("fade").value = 100 * opacity;
       if (name === "change") input("colours").checked = opacity > 0;
       return layer;
     }));
@@ -458,6 +460,38 @@ export function render(container, app) {
     return "";
   }
 
+  // Opens the step that is waiting for something and the one before it, whose answer may need checking. A scan also opens the
+  // baseline step, because its day can be filled in later. A step with a warning
+  // stays open too. Only when one of these changes, so a step that someone opens or closes by hand stays that way.
+  const steps = [...container.querySelectorAll("[data-step]")];
+  let stepsNow;
+  function openSteps() {
+    const { scan, baseline } = state;
+    const day = input("scan-date").value;
+    const outlined = drawer.shapes.length > 0 || input("whole").checked;
+    const relative = Boolean(baseline?.relative_only);
+    const at = !scan || (!isPossible(day) && !(scan.unplaced && baseline)) ? 1
+      : !baseline || scan.unplaced || (relative && !(isPossible(input("first-date").value) && input("first-date").value < day)) ? 2
+        : !outlined ? 3 : 4;
+    const measured = Boolean(state.checked);
+    const open = steps.map((one, i) => [...one.querySelectorAll(".fluxatlas-warning")].some(({ hidden }) => !hidden)
+      || (!measured && (i + 1 === at || (i + 2 === at && i < 3) || (i === 1 && scan && !baseline))));
+    part("done-1").textContent = scan ? day : "";
+    part("done-2").textContent = baseline?.name ?? "";
+    part("done-3").textContent = input("whole").checked ? "All of it" : drawer.shapes.length ? part("areas").textContent.match(/about .*? m²/)?.[0] ?? "" : "";
+    if (stepsNow === open.join()) return;
+    stepsNow = open.join();
+    steps.forEach((one, i) => { one.open = open[i]; });
+  }
+
+  // A result that was opened from a file has no steps to show, only a way to begin again.
+  function showBegin() {
+    const opened = Boolean(state.saved && state.checked);
+    container.querySelector(".fluxatlas").classList.toggle("fluxatlas-opened", opened);
+    button("new").hidden = !opened;
+    button("new").disabled = state.busy;
+  }
+
   function refresh() {
     const drawing = drawer.corners !== null;
     const measuring = measurers.some(({ corners }) => corners) || Boolean(shore?.drawing || bluff?.drawing);
@@ -513,6 +547,8 @@ export function render(container, app) {
       ? "Click the map to add corners. Press Enter to finish, or Escape to cancel."
       : count ? `${count} area${count > 1 ? "s" : ""} outlined, about ${stableM2.toFixed(0)} m².` +
         (stableM2 < GOOD_STABLE_M2 ? ` Less than ${GOOD_STABLE_M2} m² is often refused.` : "") : "";
+    openSteps();
+    showBegin();
   }
 
   // Runs one step: shows progress, and shows any refusal or error in the status line.
@@ -577,6 +613,7 @@ export function render(container, app) {
     part("project-info").textContent = "";
     for (const measurer of measurers) measurer.remove();
     for (const name of ["later", "change"]) site.hide(name);
+    if (site.has("scan")) app.setLayerVisibility("fluxatlas-scan", true); // hidden while a result is shown
   }
 
   // Called whenever a measuring shape changes. Measures each finished shape once.
@@ -592,6 +629,19 @@ export function render(container, app) {
     if (kind === "volume") step("volume", "Measuring the volume", { area: shape }, keep(showVolume, "volume", "volume-notes"));
     else step("retreat", "Measuring along the line", { line: shape }, keep(showRetreat, "retreat", "section")).then(showDays);
   }
+
+  // Leaves an opened result, and shows the first question again.
+  button("new").addEventListener("click", () => {
+    // The home page keeps its examples apart from the visitor's own work, so it opens the other workbench.
+    if (sample && window.parent !== window) return window.parent.postMessage("fluxatlas-new", location.origin);
+    forgetScan();
+    for (const name of ["scan", "project"]) input(name).value = "";
+    part("status").textContent = "";
+    showSteps("scan");
+    refresh();
+    part("begin").scrollIntoView();
+    container.querySelector("[data-start]").focus();
+  });
 
   function showMoved(result) {
     state.results.moved = result;
@@ -711,7 +761,7 @@ export function render(container, app) {
     part("volume").textContent = low <= 0 && high >= 0
       ? `No clear change in volume: ${net_m3 < 0 ? "−" : "+"}${size.value} ± ${size.range} m³.`
       : `${net_m3 < 0 ? "Lost" : "Gained"} ${size.value} ± ${size.range} m³.`;
-    part("volume-notes").textContent = `Measured over ${area_m2.toFixed(0)} m².` +
+    part("volume-notes").textContent = `Measured over ${Math.round(area_m2).toLocaleString("en-CA")} m².` +
       (covered < 0.95 ? ` Only ${(100 * covered).toFixed(0)}% of the outline was measured. The rest is not included.` : "") +
       (steep > 0.2 ? ` ${(100 * steep).toFixed(0)}% is steeper than 45°, where volume is less certain.` : "");
   }
@@ -725,8 +775,15 @@ export function render(container, app) {
     part(result.passed ? "measure" : "outcome").scrollIntoView();
   }
 
+  // What to call the two dates: their years or days where they are known.
+  function twoDates() {
+    const { surveys, saved } = state;
+    if (surveys) return [surveys.earlier.year, surveys.later.year];
+    return saved?.baseline_date && saved.scan_date ? [saved.baseline_date, saved.scan_date] : ["Baseline", "Scan"];
+  }
+
   function showRetreat(result) {
-    drawSection(part("section"), result.section, state.surveys ? [state.surveys.earlier.year, state.surveys.later.year] : undefined);
+    drawSection(part("section"), result.section, twoDates());
     part("retreat-parts").textContent = partsWords(result.parts) || result.no_parts || "";
     part("retreat-parts").classList.toggle("fluxatlas-warning", Boolean(result.parts?.undercut));
     if (result.no_edge) {
@@ -736,12 +793,14 @@ export function render(container, app) {
     }
     const { mean_m, range_m, least_m, most_m, profiles, missed } = result;
     const thing = state.surveys ? "bank" : "edge";
+    const size = rounded(Math.abs(mean_m), range_m); // no finer than the range deserves, as in the report
+    const digits = size.range.split(".")[1]?.length ?? 0;
     part("retreat").textContent = Math.abs(mean_m) <= range_m
-      ? `No clear movement ${state.surveys ? "half way up the bank" : "of the edge"}: ${signed(mean_m, 2)} ± ${range_m.toFixed(2)} m.`
-      : `The ${thing} moved ${mean_m > 0 ? "back" : "forward"} ${Math.abs(mean_m).toFixed(2)} ± ${range_m.toFixed(2)} m.`;
+      ? `No clear movement ${state.surveys ? "half way up the bank" : "of the edge"}: ${mean_m < 0 ? "−" : "+"}${size.value} ± ${size.range} m.`
+      : `The ${thing} moved ${mean_m > 0 ? "back" : "forward"} ${size.value} ± ${size.range} m.`;
     part("retreat-notes").textContent = (state.surveys ? `Measured half way up its face.${rateWords(result, state.surveys)} ` : "") +
       `Average of ${profiles} profiles over 10 m of ${thing}, from ` +
-      `${signed(least_m, 2)} to ${signed(most_m, 2)} m. Positive is back toward the start of the line.` +
+      `${signed(least_m, digits)} to ${signed(most_m, digits)} m. Positive is back toward the start of the line.` +
       (missed ? ` The ${thing} was not found on ${missed} more.` : "");
     if (state.surveys) offerHistory();
   }
@@ -1015,13 +1074,13 @@ export function render(container, app) {
     const { surveys } = result;
     part("turn").hidden = surveys;
     for (const name of ["result", "measure", "three"]) part(name).dataset.for = surveys ? "surveys" : "scan";
-    part("measure-title").textContent = surveys ? "Measure change" : "5. Measure change";
+    part("measure-title").textContent = surveys || state.saved ? "Measure change" : "5. Measure change";
     showSteps(surveys ? "surveys" : "scan");
     part("save-note").textContent = surveys ? SAVE_SURVEYS : SAVE_SCAN;
     part("water-warning").hidden = part("follow").hidden = part("find").hidden = !surveys;
     button("stretch-csv").hidden = true;
     part("sideways").textContent = surveys ? "How much this differs from place to place" : "Likely sideways error at the edge";
-    part("left-out").textContent = surveys ? "Difference between two halves of the area" : "Misfit on ground left out";
+    part("left-out").textContent = surveys ? "Difference between two halves of the area" : "Typical gap on ground kept out as a test";
     part("ranges").textContent = surveys
       ? "Ranges are 95%. On real inland banks that should not have moved they held at least 93 times in 100. They do not include plants " +
         "mistaken for ground, or even sinking of the whole area."
@@ -1050,10 +1109,10 @@ export function render(container, app) {
       setMap("water", false);
       part("map-note").textContent = "Water change is off, because its colours could be mistaken for height change.";
     }
-    const [from, to, title] = surveys
-      ? [state.surveys.earlier.year, state.surveys.later.year, `Ground in ${state.surveys.later.year}`]
-      : ["Baseline", "Scan", "Scan, lined up"];
+    const [from, to] = twoDates();
+    const title = surveys ? `Ground in ${to}` : "Scan, lined up";
     state.laterTitle = title;
+    if (site.has("scan")) app.setLayerVisibility("fluxatlas-scan", false); // as uploaded, it lies on top and out of place
     site.show("later", title, result.later_picture, 0);
     part("fade-from").textContent = from;
     part("fade-to").textContent = to;
@@ -1096,7 +1155,6 @@ export function render(container, app) {
   });
 
   input("fade").addEventListener("input", ({ target }) => {
-    if (site.has("scan")) app.setLayerVisibility("fluxatlas-scan", false); // as uploaded, it lies on top and out of place
     site.fade("later", state.laterTitle, Number(target.value) / 100);
   });
   input("colours").addEventListener("change", ({ target }) => app.setLayerVisibility("fluxatlas-change", target.checked));
@@ -1135,7 +1193,7 @@ export function render(container, app) {
         measurer.draw();
         show(numbers);
       }
-      part("measure").scrollIntoView();
+      part("project-info").scrollIntoView();
     });
   });
 
@@ -1157,7 +1215,7 @@ export function render(container, app) {
       return;
     }
     if (!Array.isArray(data?.fluxatlasFiles)) return;
-    await compareFiles(data.fluxatlasFiles, data.compare3d === true);
+    await compareFiles(data.fluxatlasFiles);
     if (!state.scan) return;
     if (data.survey?.length) await choose("survey", ...data.survey);
     else if (data.search && !state.baseline) button("search").click();
@@ -1182,7 +1240,7 @@ export function render(container, app) {
     pair.find();
   }
 
-  async function compareFiles(files, in3d) {
+  async function compareFiles(files, in3d = false) {
     if (files.every(({ name }) => /\.fluxatlas$/i.test(name))) return choose("project", ...files);
     if (files.length === 1) return choose("scan", files[0]);
     // Two scans: the one from the earlier day is the baseline.
@@ -1190,11 +1248,7 @@ export function render(container, app) {
     const [first, later] = days[0] && days[1] && days[0] > days[1] ? [files[1], files[0]] : files;
     await choose("scan", later);
     if (!state.scan) return;
-    if (in3d) {
-      state.want3d = true;
-      part("guide").textContent = "For a 3D comparison: check both days, outline ground that has not moved (step 3), " +
-        "then press Align scan. If it passes, the 3D view opens by itself.";
-    }
+    if (in3d) state.want3d = true; // the 3D view opens by itself once the check has passed
     await choose("first", first);
     if (state.baseline && !(days[0] && days[1])) {
       part("status").textContent = "The file names do not say which scan is older. Check both days above, and swap the files if needed.";

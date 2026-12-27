@@ -18,8 +18,8 @@ aside:has(.fluxatlas) button:has(> svg.lucide-x) { display: none; }
 .fluxatlas table { width: 100%; }
 .fluxatlas th { text-align: left; font-weight: normal; }
 .fluxatlas td { text-align: right; }
-.fluxatlas-passed, .fluxatlas-refused, .fluxatlas-warning { padding: 8px; border-left: 3px solid #c2410c; }
-.fluxatlas-passed { border-color: #15803d; }
+.fluxatlas-passed, .fluxatlas-refused, .fluxatlas-warning { padding: 8px 10px; border-radius: 6px; background: rgb(234 88 12 / 0.14); }
+.fluxatlas-passed { background: rgb(21 128 61 / 0.14); }
 .fluxatlas-small { font-size: 12px; opacity: 0.75; }
 .fluxatlas a { text-decoration: underline; }
 .dark .fluxatlas input[type="date"] { color-scheme: dark; }
@@ -35,6 +35,22 @@ aside:has(.fluxatlas) button:has(> svg.lucide-x) { display: none; }
 .fluxatlas-find input { display: block; width: 100%; margin-top: 4px; padding: 4px 8px; border: 1px solid rgb(128 128 128 / 0.6); border-radius: 4px; background: transparent; }
 .fluxatlas-find button { margin: 8px 0; }
 .fluxatlas-places button { padding: 2px 0; border: 0; text-align: left; text-decoration: underline; }
+/* The steps. A finished one shrinks to its heading and its answer. */
+.fluxatlas [data-step] summary { display: flex; align-items: baseline; gap: 8px; list-style: none; }
+.fluxatlas [data-step] summary::-webkit-details-marker { display: none; }
+.fluxatlas [data-step] summary h3 { flex: none; margin: 0; }
+.fluxatlas [data-step] summary span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 13px; opacity: 0.75; }
+.fluxatlas [data-step] summary::after { content: "+"; width: 12px; text-align: center; }
+.fluxatlas [data-step][open] summary::after { content: "−"; }
+.fluxatlas-opened .fluxatlas-number, .fluxatlas-opened [data-part="begin"], .fluxatlas-opened section:has(> [data-step]) { display: none; }
+.fluxatlas > [data-action="new"] { margin-bottom: 8px; }
+
+/* Map buttons and panel buttons of GeoLibre that we do not use: globe or flat, its layer list, and a floating panel. */
+.maplibregl-ctrl-group:has(> .maplibregl-ctrl-globe, > .maplibregl-ctrl-globe-enabled), .maplibregl-ctrl-top-right > .maplibregl-ctrl-group:last-child:has(> button[aria-label="Layer Control"], > button[title="Layer Control"]),
+aside:has(.fluxatlas) button[aria-label="Detach as a movable panel"] { display: none; }
+/* On a phone the panel can be swiped away, and this brings it back. */
+.fluxatlas-reopen { position: fixed; left: 50%; bottom: 20px; z-index: 30; translate: -50%; padding: 12px 20px; border: 0; border-radius: 8px; background: #14171a; color: #fff; font: 600 15px system-ui, sans-serif; box-shadow: 0 2px 12px rgb(0 0 0 / 0.3); }
+.fluxatlas-reopen[hidden] { display: none; }
 /* GeoLibre tools that we do not use. Its own place search asks while someone types, which OpenStreetMap does not allow.
    Ours is in find-place.js. scripts/build.mjs hides the rest. */
 [data-app-controls], aside > div:has(> div > input[role="combobox"]) { display: none; }
@@ -95,7 +111,7 @@ aside:has(.fluxatlas) button:has(> svg.lucide-x) { display: none; }
 .fluxatlas-report h3 { font-size: 16px; font-weight: 650; margin-bottom: 4px; }
 .report-when { color: #51595f; margin: 4px 0 18px; }
 .report-findings { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-bottom: 18px; }
-.report-findings > div { padding: 14px 16px; border-left: 4px solid #14171a; background: #f4f6f7; }
+.report-findings > div { padding: 14px 16px; border-radius: 8px; background: #f4f6f7; }
 .fluxatlas-report figure { margin: 0 0 18px; break-inside: avoid; }
 .fluxatlas-report figure > svg { display: block; width: 100%; max-height: 420px; }
 .report-section { max-width: 560px; }

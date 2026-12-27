@@ -16,16 +16,11 @@ const $ = (selector) => document.querySelector(selector);
 const here = (path) => new URL(path, import.meta.url).href;
 const PLACES = {
   aral: { center: [59.6, 45.1], zoom: 6.3 },
-  jamuna: { center: [89.72, 24.6], zoom: 9.3 },
-  ucayali: { center: [-74.35, -8.0], zoom: 9.6 },
-  cavendish: { center: [-63.41744, 46.50165], zoom: 15.6 },
 };
 // Two height maps compared by sample/heights.py. The words say only what those maps support.
 const HEIGHTS = {
   montt: { center: [-73.5, -48.36], zoom: 10.1, name: "Jorge Montt Glacier, Chile",
     text: "The ice front drew back and the glacier behind it thinned. Where ice became sea, this counts only the part above the water." },
-  bingham: { center: [-112.15, 40.53], zoom: 11.6, name: "Bingham Canyon Mine, Utah",
-    text: "The pit was dug deeper, and the waste rock was piled beside it." },
 };
 // Pelly Island in 1986 and 2026, compared by sample/delta.py.
 const DELTA = { center: [-135.45, 69.617], zoom: 10.6 };
@@ -299,21 +294,20 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
     if (card.hidden) return;
     body.replaceChildren();
     add(body, "h3", "Is this your site?");
-    add(body, "p", base === "years" ? "Satellite squares are 10 to 30 m wide. A bank can retreat for years before that shows."
-      : "Each square of the water map is about 30 m wide. A bank can retreat for years before one changes colour.");
-    add(body, "button", "Compare scans of this place", { className: "button", type: "button", id: "compare-here", style: "margin-top:14px" })
+    add(body, "p", `Satellite squares are ${base === "years" ? "10 to 30" : "about 30"} m wide, so a bank can retreat for years before it shows.`);
+    add(body, "button", "Compare scans of this place", { className: "button", type: "button", id: "compare-here" })
       .addEventListener("click", showUpload);
-    const surveys = add(body, "button", "No scan? See what lidar shows",
-      { className: "button plain", type: "button", id: "surveys-here", style: "margin-top:14px", hidden: true });
+    const surveys = add(body, "button", "Compare public surveys",
+      { className: "button plain", type: "button", id: "surveys-here", hidden: true });
     surveys.addEventListener("click", compareSurveys);
     severalSurveys(map.getCenter().toArray()).then((several) => { surveys.hidden = !several; });
     if (base !== "years") {
-      add(body, "button", "See it through the years", { className: "button plain", id: "years-here", type: "button", style: "margin-top:14px" })
+      add(body, "button", "See it through the years", { className: "button plain", id: "years-here", type: "button" })
         .addEventListener("click", () => $('[data-base="years"]').click());
     }
-    add(body, "button", "What public data is here?", { className: "button plain", id: "look-here", type: "button", style: "margin-top:14px" })
+    add(body, "button", "What public data is here?", { className: "button plain", id: "look-here", type: "button" })
       .addEventListener("click", look);
-    add(body, "p", "This asks the public lidar services that cover the area under the cross, so they will see which place you chose.", { className: "note" });
+    add(body, "p", "The lidar services asked will see which place you chose.", { className: "note" });
   }
   map.on("moveend", () => { if (exploring) refresh(); });
   // Shown only once the map has stopped, so that arriving does not wipe an answer.
@@ -336,7 +330,7 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
     row(list, "How far to trust it", "Only ground that had plants in 1986 and 1987, and was open sea in 2025 and 2026, is counted. Beaches and mudflats are left out, because changing water levels cover and uncover them.");
     row(list, "What a satellite cannot tell you", "How high the bluff was, or how much of it fell in one storm. Repeat phone scans can.");
     add(body, "p", "Colours come partly from infrared light: plants green, sand pale, water dark.", { className: "note" });
-    add(body, "button", "Compare your scans", { className: "button", type: "button", style: "margin-top:14px" })
+    add(body, "button", "Compare your scans", { className: "button", type: "button" })
       .addEventListener("click", () => openWorkbench("own"));
   }
 
@@ -396,9 +390,9 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
     if (failed.length) add(body, "p", `Could not reach ${failed.join(" or ")}.`, { className: "note" });
     if (years.length > 1) {
       add(body, "button", `See what changed, ${years[0]} to ${newest}`,
-        { className: "button", type: "button", id: "surveys-found", style: "margin-top:14px" }).addEventListener("click", compareSurveys);
+        { className: "button", type: "button", id: "surveys-found" }).addEventListener("click", compareSurveys);
     }
-    add(body, "button", "Compare scans of this place", { className: years.length > 1 ? "button plain" : "button", type: "button", style: "margin-top:14px" })
+    add(body, "button", "Compare scans of this place", { className: years.length > 1 ? "button plain" : "button", type: "button" })
       .addEventListener("click", showUpload);
   }
 }

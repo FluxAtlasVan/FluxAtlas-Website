@@ -9,8 +9,7 @@ import { csv } from "./words.js";
 export const BLUFF_PANEL = `
     <section data-part="bluff" data-for="surveys">
       <h3>How fast does an Arctic bluff move? <span class="fluxatlas-tag">Experimental</span></h3>
-      <p>Satellites have measured heights in the far north many times since about 2010. Follow a bluff on the map, and this
-        finds its yearly rate from all of those surveys together.</p>
+      <p>Finds the yearly rate of a bluff from all satellite height surveys since about 2010.</p>
       <button type="button" data-action="bluff">Follow a bluff</button>
       <p class="fluxatlas-small">Click along the edge for 50 m to 1 km, then press Enter. It needs a bluff at least 2.5 m high with hills behind it.
         On flat tundra it refuses. Downloads up to 200 MB, and can take several minutes.</p>

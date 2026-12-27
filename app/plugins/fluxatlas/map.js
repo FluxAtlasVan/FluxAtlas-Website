@@ -23,7 +23,7 @@ export class SiteMap {
     return map;
   }
 
-  // Also lists the picture in GeoLibre's Layers panel, which can hide it or fade it.
+  // Also registers the picture with GeoLibre, which can then hide it or fade it.
   show(name, title, { png, corners }, opacity = 1) {
     this.hide(name);
     this.map.off("styledata", this.raiseDrawings).on("styledata", this.raiseDrawings);
@@ -42,7 +42,7 @@ export class SiteMap {
 
   has(name) { return this.urls.has(name); }
 
-  // Changes a picture's opacity, on the map and in the Layers panel.
+  // Changes a picture's opacity, through GeoLibre.
   fade(name, title, opacity) {
     const id = `fluxatlas-${name}`;
     if (this.urls.has(name)) this.app.registerExternalNativeLayer({ id, name: title, type: "raster", opacity, nativeLayerIds: [id], sourceIds: [id] });
@@ -77,7 +77,7 @@ export class SiteMap {
     for (const id of Object.keys(sources)) if (!used.has(id) && map.getSource(id)) map.removeSource(id);
   }
 
-  // The pictures of heights and change as they look now, bottom to top. The Layers panel can fade or hide them.
+  // The pictures of heights and change as they look now, bottom to top.
   looks() {
     const map = this.getMap();
     return ORDER.filter((name) => name !== "image" && map?.getLayer(`fluxatlas-${name}`)).map((name) => {

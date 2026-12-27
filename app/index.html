@@ -9,14 +9,15 @@
       try { ours ||= window.parent.location.origin === location.origin; } catch { /* another site */ }
       if (!ours) { window.stop(); document.documentElement.textContent = "Open FluxAtlas in its own tab."; }
       const sample = new URLSearchParams(location.search).get("sample");
-      const search = /^[a-z]+$/.test(sample ?? "") ? "?sample=" + sample : "";
+      // GeoLibre reads these two from its address: no menu bar, and no status bar.
+      const search = "?toolbar=hidden&statusBar=hidden" + (/^[a-z]+$/.test(sample ?? "") ? "&sample=" + sample : "");
       if (location.search !== search || location.hash) history.replaceState(null, "", location.pathname + search);
-      // GeoLibre keeps its layout in the browser. These parts of it are not used here: the Browser, Comments and Style tabs,
-      // and the strip with map recipes and the AI assistant.
+      // GeoLibre keeps its layout in the browser. These parts of it are not used here: the Layers panel, the Browser,
+      // Comments and Style tabs, and the strip with map recipes and the AI assistant.
       try {
         const key = "geolibre.desktopSettings";
         const settings = JSON.parse(localStorage.getItem(key) ?? "{}");
-        settings.layout = { ...settings.layout, browserPanelVisible: false, commentsPanelVisible: false, stylePanelVisible: false, floatingActionDockVisible: false };
+        settings.layout = { ...settings.layout, layerPanelVisible: false, browserPanelVisible: false, commentsPanelVisible: false, stylePanelVisible: false, floatingActionDockVisible: false };
         localStorage.setItem(key, JSON.stringify(settings));
       } catch { /* without storage they show, and do no harm */ }
     }</script>
@@ -83,7 +84,7 @@
         }
       }
     </style>
-    <script type="module" crossorigin src="/app/assets/main-C7bG1Pav.js"></script>
+    <script type="module" crossorigin src="/app/assets/main-BBVASc4b.js"></script>
     <link rel="modulepreload" crossorigin href="/app/assets/rolldown-runtime-5tRUasCf.js">
     <link rel="modulepreload" crossorigin href="/app/assets/modulepreload-polyfill-DIeKMq_K.js">
     <link rel="modulepreload" crossorigin href="/app/assets/maplibre-Df_Q-S_U.js">

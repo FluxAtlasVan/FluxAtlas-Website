@@ -3,12 +3,9 @@
 export const PAIR_PANEL = `
     <section data-part="pair" data-for="surveys">
       <h3>Compare two public surveys <span class="fluxatlas-tag">Experimental</span></h3>
-      <p>No scan is needed. Where a government has flown lidar more than once, this shows what changed between two years,
-        and measures how far a bank moved.</p>
       <p>Zoom in until the bank is in the middle of the map, then:</p>
       <button type="button" data-action="pair-find">Find surveys here</button>
-      <p class="fluxatlas-small">Only the mapping agencies that cover the place, or the companies that host their maps, are asked. They will see roughly where you are
-        looking.</p>
+      <p class="fluxatlas-small">The agencies asked will see roughly where you are looking.</p>
       <div data-part="pair-choice" hidden>
         <label>Earlier survey <select name="pair-earlier"></select></label>
         <label>Later survey <select name="pair-later"></select></label>

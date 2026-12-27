@@ -18,9 +18,13 @@ for (const { name, kind, metres, about, link, inside, drone } of countries) {
   const ground = add(row, "td", "");
   if (kind === "none") ground.textContent = "None found";
   else {
-    add(ground, "span", kind === "open" ? "Open" : "Ask first", { className: `badge ${kind}` });
-    ground.append(` ${metres ? `Down to ${metres} m. ` : ""}${about} `);
-    if (link) add(ground, "a", "Source", { href: link });
+    if (kind === "ask") add(ground, "span", "Ask first", { className: "badge ask" }).after(" ");
+    ground.append(`${metres ? `Down to ${metres} m. ` : ""}${about} `);
+    if (link) {
+      add(ground, "a", "Source", { href: link });
+      row.className = "leads"; // the whole row opens the source
+      row.addEventListener("click", ({ target }) => { if (!target.closest("a") && !String(getSelection())) location.assign(link); });
+    }
   }
   add(row, "td", inside?.join(", ") ?? "");
   add(row, "td", drone ? drone.toLocaleString("en-CA") : "None");

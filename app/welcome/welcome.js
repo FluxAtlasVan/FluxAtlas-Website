@@ -46,10 +46,30 @@ photo.src = here("sample/photo.jpg");
 // The workbench ----------------------------------------------------------------------------
 
 const frames = {}; // the examples and "own" are kept apart, so looking at the example never loses work
-const titles = { sample: "Example: Cavendish, 2008 and 2020", own: "Your comparison. Files stay on this computer.",
+const titles = { sample: "Example: Cavendish, 2008 and 2020", own: "Your comparison",
   undercut: "Example: a made-up undercut bank in 3D. Not a real place" };
 const pages = { sample: "../index.html?sample=cavendish", undercut: "../index.html?sample=undercut", own: "../index.html" };
 let cameFrom;
+
+// The workbench has its own address, so the browser's Back button leaves it and a reload keeps it. The files in it cannot
+// be put in an address, so a reload starts empty (the workbench warns first).
+const PLACE = /^#workbench(?:-(sample|undercut))?$/;
+const behind = ["#header", "#top", "footer"].map($); // the page behind, out of reach while the workbench covers it
+let left; // resolves when the browser has gone back after the workbench was closed by its button
+function setAddress(kind) {
+  const hash = kind === "own" ? "#workbench" : `#workbench-${kind}`;
+  Promise.resolve(left).then(() => {
+    if (workbenchOpen() && !frames[kind].hidden && location.hash !== hash) {
+      history[history.state?.workbench ? "replaceState" : "pushState"]({ workbench: true }, "", hash);
+    }
+  });
+}
+window.addEventListener("popstate", () => {
+  if (left) return;
+  const [found, kind = "own"] = location.hash.match(PLACE) ?? [];
+  if (found) openWorkbench(kind);
+  else if (workbenchOpen()) hideWorkbench();
+});
 
 function frameFor(kind) {
   if (!frames[kind]) {
@@ -58,7 +78,9 @@ function frameFor(kind) {
     frame.src = here(pages[kind]);
     frame.ready = new Promise((resolve) => {
       window.addEventListener("message", ({ origin, source, data }) => {
-        if (origin === location.origin && source === frame.contentWindow && data === "fluxatlas-ready") resolve();
+        if (origin !== location.origin || source !== frame.contentWindow) return;
+        if (data === "fluxatlas-ready") resolve();
+        if (data === "fluxatlas-new") openWorkbench("own");
       });
     });
     $("#workbench").append(frame);
@@ -93,7 +115,7 @@ function endPreparing() {
 }
 const workbenchOpen = () => !$("#workbench").hidden && !$("#workbench").classList.contains("preparing");
 
-// more can hold: surveys (compare two public ones, with no file), compare3d, survey (files), search (look for public terrain), view (the place to
+// more can hold: surveys (compare two public ones, with no file), survey (files), search (look for public terrain), view (the place to
 // open at), and fromPage (view is not where the globe was).
 function openWorkbench(kind, files = [], more = {}) {
   cameFrom = document.activeElement;
@@ -104,19 +126,30 @@ function openWorkbench(kind, files = [], more = {}) {
   $("#close").textContent = more.view && !more.fromPage ? "← Back to the globe" : "← Back to the page";
   $("#workbench").hidden = false;
   document.body.classList.add("locked");
+  for (const part of behind) part.inert = true;
   $("#close").focus();
+  setAddress(kind);
   const { view = { center: null }, ...rest } = more;
   if (kind === "own") tell(frame, { fluxatlasView: view, surveys: more.surveys === true });
   if (files.length) tell(frame, { fluxatlasFiles: files, ...rest });
 }
 
-function closeWorkbench() {
+function hideWorkbench() {
   $("#workbench").hidden = true;
+  for (const part of behind) part.inert = false;
   document.body.classList.toggle("locked", $("#globe").classList.contains("exploring"));
   cameFrom?.focus({ preventScroll: true });
 }
 
-$("#close").addEventListener("click", closeWorkbench);
+$("#close").addEventListener("click", () => {
+  hideWorkbench();
+  if (history.state?.workbench) {
+    let done;
+    left = new Promise((resolve) => { done = resolve; });
+    window.addEventListener("popstate", () => { left = undefined; done(); }, { once: true });
+    history.back();
+  } else if (PLACE.test(location.hash)) history.replaceState(null, "", location.pathname);
+});
 // A shore that public lidar shows moving back, 2008 to 2020. See docs/two-surveys.md.
 $("#try-surveys").addEventListener("click", () =>
   openWorkbench("own", [], { surveys: true, fromPage: true, view: { center: [-63.2955, 46.4609], zoom: 16 } }));
@@ -135,31 +168,17 @@ function take(list) {
   if (project || scans) openWorkbench("own", files);
 }
 
-// The 3D box needs two scans. Some people will add them one at a time.
-let waiting = [];
-function takePair(list) {
-  const files = [...waiting, ...list];
-  const scans = files.every(({ name }) => /\.la[sz]$/i.test(name));
-  const ready = scans && files.length === 2;
-  waiting = scans && files.length === 1 ? files : [];
-  $("#drop-3d-message").textContent = ready ? "" : waiting.length
-    ? `${files[0].name} is ready. Now add the scan from the other day.` : "Please choose two .las or .laz files.";
-  if (ready) openWorkbench("own", files, { compare3d: true });
-}
-
-$("#files-3d").addEventListener("change", ({ target }) => { takePair(target.files); target.value = ""; });
 $("#files").addEventListener("change", ({ target }) => { take(target.files); target.value = ""; });
 // On a slow connection someone can choose a file before this code has arrived.
-for (const box of ["#files-3d", "#files"]) if ($(box).files.length) $(box).dispatchEvent(new Event("change"));
+if ($("#files").files.length) $("#files").dispatchEvent(new Event("change"));
 // Dropping anywhere works, and a missed drop does not make the browser leave the page.
-function light(box) { for (const id of ["drop", "drop-3d"]) $(`#${id}`).classList.toggle("over", id === box); }
-const under = (event) => (event.target.closest?.("#drop-3d") ? "drop-3d" : "drop");
-window.addEventListener("dragover", (event) => { event.preventDefault(); light(under(event)); });
-window.addEventListener("dragleave", (event) => { if (!event.relatedTarget) light(); });
+const light = (on) => $("#drop").classList.toggle("over", on);
+window.addEventListener("dragover", (event) => { event.preventDefault(); light(true); });
+window.addEventListener("dragleave", (event) => { if (!event.relatedTarget) light(false); });
 window.addEventListener("drop", (event) => {
   event.preventDefault();
-  light();
-  if (event.dataTransfer.files.length) (under(event) === "drop-3d" ? takePair : take)(event.dataTransfer.files);
+  light(false);
+  if (event.dataTransfer.files.length) take(event.dataTransfer.files);
 });
 
 // The globe --------------------------------------------------------------------------------
@@ -174,6 +193,7 @@ new IntersectionObserver(async ([entry], observer) => {
   const { startGlobe } = await import("./globe.js");
   startGlobe({ openWorkbench, prepareWorkbench, workbenchOpen });
 }, { rootMargin: "60% 0px" }).observe(globe);
-window.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !$("#workbench").hidden) closeWorkbench();
-});
+
+// Someone who came straight to the workbench's address, or reloaded it.
+const [asked, kind = "own"] = location.hash.match(PLACE) ?? [];
+if (asked) openWorkbench(kind);

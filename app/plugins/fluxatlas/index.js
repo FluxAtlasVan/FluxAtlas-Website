@@ -37,11 +37,25 @@ function keepScroll(box) {
   return () => { document.removeEventListener("scroll", remember, true); watch.disconnect(); };
 }
 
+// On a phone the panel is a sheet that can be swiped away. GeoLibre's own way back is in a menu that we hide.
+function offerReopen(box, app) {
+  const button = Object.assign(document.createElement("button"), { type: "button", className: "fluxatlas-reopen", textContent: "Open the steps", hidden: true });
+  button.addEventListener("click", () => app.openRightPanel(PANEL_ID));
+  document.body.append(button);
+  const watch = new ResizeObserver(() => {
+    button.hidden = (box.isConnected && box.offsetWidth > 0) || !document.querySelector("[data-mobile-shell]");
+  });
+  watch.observe(box);
+  watch.observe(document.documentElement); // a phone that is turned can change to the wide layout
+  return () => { watch.disconnect(); button.remove(); };
+}
+
 export default {
   id: "fluxatlas",
   name: "FluxAtlas",
   version: "0.1.0",
   pluginApiVersion: "^1.0.0",
+  restoresPanelCollapseState: true, // without this, GeoLibre closes the panel again whenever we open it
   activate(app) {
     // GeoLibre's own background is not used. panel.js adds ours, which the client can switch off.
     app.setBasemap("");
@@ -49,7 +63,11 @@ export default {
     app.registerRightPanel({
       id: PANEL_ID, title: "FluxAtlas", defaultWidth: 380,
       render: (container) => {
-        kept ??= start(app);
+        if (!kept) {
+          kept = start(app);
+          const [forget, away] = [kept.forget, offerReopen(kept.box, app)];
+          kept.forget = () => { forget(); away(); };
+        }
         const { box } = kept;
         container.replaceChildren(box);
         return () => { if (box.parentElement === container) box.remove(); }; // it may be shown elsewhere by now
