@@ -13,29 +13,31 @@ export const TOO_CLOSE = 12; // from here on a visitor looks at one site, and th
 const COAST_GONE = 8; // the line gives way to the floods themselves
 
 const bits = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
-let index;
-function openIndex() {
-  index ??= (async () => {
-    const response = await fetch(`${MADE}/index.json`);
-    if (!response.ok) throw new Error(`What drives erosion: error ${response.status}`);
+const indexes = {};
+function openIndex(folder) {
+  indexes[folder] ??= (async () => {
+    const response = await fetch(`${folder}/index.json`);
+    if (!response.ok) throw new Error(`${folder}: error ${response.status}`);
     const { tiles } = await response.json();
     return Object.fromEntries(Object.entries(tiles).map(([name, zooms]) => [name, zooms.map(bits)]));
-  })().catch((error) => { index = undefined; throw error; });
-  return index;
+  })().catch((error) => { delete indexes[folder]; throw error; });
+  return indexes[folder];
 }
 
-// For the map's protocol list: addresses look like driver://flood/z/x/y
-export async function driverTile({ url }, { signal }) {
-  const [name, ...at] = url.slice("driver://".length).split("/");
+// A tile from a folder of made pictures, for addresses such as driver://flood/z/x/y. on-top.js uses it too.
+export async function madeTile(folder, url, signal) {
+  const [name, ...at] = url.split("://")[1].split("/");
   const [z, x, y] = at.map(Number);
   const place = y * 2 ** z + x;
-  if (!((await openIndex())[name][z][place >> 3] & (128 >> (place & 7)))) {
+  if (!((await openIndex(folder))[name][z][place >> 3] & (128 >> (place & 7)))) {
     return { data: await createImageBitmap(new ImageData(1, 1)) }; // nothing here, and nobody is asked for it
   }
-  const response = await fetch(`${MADE}/${name}/${z}/${x}/${y}.webp`, { signal });
-  if (!response.ok) throw new Error(`What drives erosion: error ${response.status}`);
+  const response = await fetch(`${folder}/${name}/${z}/${x}/${y}.webp`, { signal });
+  if (!response.ok) throw new Error(`${folder}: error ${response.status}`);
   return { data: await response.arrayBuffer() };
 }
+// For the map's protocol list.
+export const driverTile = ({ url }, { signal }) => madeTile(MADE, url, signal);
 
 export const DRIVER_LAYERS = [...PICTURES, "coast"].map((name) => `driver-${name}`);
 // The strength of each layer. The turning globe fades them in and out, see front-fade.js.

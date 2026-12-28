@@ -277,12 +277,15 @@ export function lowGround(map, addProtocol, below, changed) {
     label.style.left = `${EDGES.indexOf(metres) * 100 / EDGES.length}%`;
     document.querySelector("#low-marks").append(label);
   }
+  function choose(name) {
+    choice = name;
+    say("");
+    for (const button of bar.querySelectorAll("[data-low]")) button.setAttribute("aria-pressed", button.dataset.low === name);
+    show();
+  }
   for (const button of bar.querySelectorAll("[data-low]")) {
     button.addEventListener("click", () => {
-      choice = button.dataset.low;
-      say("");
-      for (const other of bar.querySelectorAll("[data-low]")) other.setAttribute("aria-pressed", other === button);
-      show();
+      choose(button.dataset.low);
       changed();
     });
   }
@@ -295,6 +298,8 @@ export function lowGround(map, addProtocol, below, changed) {
     },
     wait(value) { waiting = value; show(); },
     ready: () => map.isSourceLoaded("low-height") && !watch.failed("low-height"),
+    heightOnly: () => choose("height"),
+    get showsMore() { return on && choice !== "height"; }, // something in warm colours over the height
     get showsChange() { return on && choice === "change"; },
   };
 }

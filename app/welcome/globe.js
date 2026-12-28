@@ -7,6 +7,7 @@ import { DRIVER_LAYERS, STRENGTH, erosionDrivers } from "./drivers.js";
 import { FADE_MS, fader } from "./fade.js";
 import { frontFade } from "./front-fade.js";
 import { lowGround } from "./low-ground.js";
+import { onTop } from "./on-top.js";
 import { pictureHistory } from "./history.js";
 import { shorelines } from "./shorelines.js";
 import { yearsWithHeights } from "./lidar.js";
@@ -119,6 +120,7 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
     map.resize();
     aside();
     if (on) {
+      showBase();
       $("#leave").focus();
     } else {
       if (ownPictures()) base = "satellite";
@@ -184,8 +186,17 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
 
   const shores = shorelines(map, maplibregl.addProtocol);
   const past = pictureHistory(map, "depth", (year) => shores.picture(year));
-  const low = lowGround(map, maplibregl.addProtocol, "water", () => showBase());
+  const low = lowGround(map, maplibregl.addProtocol, "water", () => {
+    if (low.showsMore) top.dropGrowth();
+    showBase();
+  });
   const drivers = erosionDrivers(map, maplibregl.addProtocol, "water");
+  const top = onTop(map, maplibregl.addProtocol, "example", () => {
+    if (base === "years") base = "satellite";
+    if (stop) showStop(null); // showBase comes with it
+    else showBase();
+    refresh();
+  });
   // What the turning globe goes round. Each names everything that any of them changes, in plain numbers. The strengths that
   // depend on the zoom are all 1 this far out, and come back when it stops.
   const picture = (water, brightness, heights, driving) => ({ water: { "raster-opacity": water }, earth: { "raster-brightness-max": brightness },
@@ -218,11 +229,13 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
     globe.classList.toggle("low", heights);
     const driving = base === "drivers";
     drivers.set(driving);
+    top.allow(exploring && !stop && !years);
+    if (top.growing && low.showsMore) low.heightOnly();
     globe.classList.toggle("driving", driving);
     // The colours for water, and the example, would hide the pictures.
-    map.setLayoutProperty("water", "visibility", stop || years || driving || (heights && !low.showsChange) ? "none" : "visible");
+    map.setLayoutProperty("water", "visibility", stop || years || driving || top.growing || (heights && !low.showsChange) ? "none" : "visible");
     map.setLayoutProperty("example", "visibility", years || heights || driving ? "none" : "visible");
-    $("#water-key").hidden = Boolean(stop) || years || heights || driving;
+    $("#water-key").hidden = Boolean(stop) || years || heights || driving || top.growing;
     if (ownPictures()) say("");
     const relief = base === "relief";
     for (const id of ["depth", "relief", "shade"]) map.setLayoutProperty(id, "visibility", relief ? "visible" : "none");
