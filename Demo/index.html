@@ -92,6 +92,12 @@
           <button type="button" data-base="drivers" aria-pressed="false">What drives erosion</button>
           <button type="button" data-base="years" aria-pressed="false">Through the years</button>
         </div>
+        <div class="places" role="group" aria-label="On top of the map">
+          <span>On top</span>
+          <button type="button" data-top="growth" aria-pressed="false">Built-up growth</button>
+          <button type="button" data-top="growth-flood" aria-pressed="false">Growth in flood areas</button>
+          <button type="button" data-top="hardened" aria-pressed="false">Hardened coast</button>
+        </div>
         <div class="find">
           <form id="goto"><input name="where" type="search" aria-label="A place, or latitude and longitude" placeholder="Place, or lat, long"
             autocomplete="off"><button type="submit">Go</button></form>
@@ -117,6 +123,18 @@
         <p id="low-status" class="status-line"><span id="low-status-text" role="status"></span> <button type="button" id="low-again" hidden>Try again</button></p>
         <p class="note"><strong>Not a flood map.</strong> It leaves out dikes, rain, tides and storm surge. The nearest water can be a
           small ditch, and heights include trees and roofs.</p>
+      </div>
+      <div id="on-top" hidden>
+        <div data-key="growth" hidden><strong>Built-up growth, 1975 to 2020</strong>
+          <div class="scale-key"><span>1%</span><i></i><span>25%+ of the land</span></div>
+          <p class="note">Land newly covered by buildings, without roads.</p></div>
+        <div data-key="growth-flood" hidden><strong>Growth in flood areas, 1975 to 2020</strong>
+          <div class="scale-key"><span>1%</span><i></i><span>25%+ of the land</span></div>
+          <p class="note">Where a 50-year flood could reach if there were no dikes or sea walls.</p></div>
+        <div data-key="hardened" hidden><strong>Hardened coast</strong>
+          <div class="scale-key"><span>0%</span><i></i><span>100% defended</span></div>
+          <p class="note">Sea defences, read from satellite pictures by a computer. Often wrong for one place. Not mapped north of 70° N.</p></div>
+        <p id="on-top-status" class="status-line"><span id="on-top-status-text" role="status"></span> <button type="button" id="on-top-again" hidden>Try again</button></p>
       </div>
       <div id="drivers" hidden>
         <strong>What drives erosion</strong>
@@ -317,6 +335,10 @@
       (<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>). Sea level, IPCC AR6 projections by Garner, Hermans, Kopp
       and others (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). River floods, European Commission, Joint Research
       Centre, Copernicus GloFAS flood hazard maps 2.1.2. Coastal floods, Deltares, from Microsoft Planetary Computer. Coastline, Natural Earth.</p>
+    <p>Built-up growth: GHS-BUILT-S R2023A, European Commission, Joint Research Centre
+      (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), redrawn, with the floods named above. Hardened coast: Calkoen
+      and others (2025), <a href="https://doi.org/10.5281/zenodo.15607678">Zenodo</a>
+      (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), summed up per 0.1 degree.</p>
     <p>Mackenzie Delta: Landsat 5, 8 and 9 pictures courtesy of the U.S. Geological Survey, from Microsoft Planetary Computer.</p>
     </details>
   </footer>
