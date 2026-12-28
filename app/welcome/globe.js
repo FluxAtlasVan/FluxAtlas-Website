@@ -186,12 +186,13 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
   const past = pictureHistory(map, "depth", (year) => shores.picture(year));
   const low = lowGround(map, maplibregl.addProtocol, "water", () => showBase());
   const drivers = erosionDrivers(map, maplibregl.addProtocol, "water");
-  // What the turning globe goes round. Each names everything that any of them changes.
+  // What the turning globe goes round. Each names everything that any of them changes, in plain numbers. The strengths that
+  // depend on the zoom are all 1 this far out, and come back when it stops.
   const picture = (water, brightness, heights, driving) => ({ water: { "raster-opacity": water }, earth: { "raster-brightness-max": brightness },
     "low-height": { "raster-opacity": heights },
-    ...Object.fromEntries(DRIVER_LAYERS.map((id) => [id, driving ? STRENGTH[id] : { [Object.keys(STRENGTH[id])[0]]: 0 }])) });
+    ...Object.fromEntries(DRIVER_LAYERS.map((id) => [id, { [Object.keys(STRENGTH[id])[0]]: driving ? 1 : 0 }])) });
   const front = frontFade(map, globe, [
-    { name: "satellite", paint: picture(WATER_OPACITY, 0.85, 0, false) },
+    { name: "satellite", paint: picture(1, 0.85, 0, false) },
     { name: "heights", paint: picture(0, 0.45, 1, false), ready: low.ready },
     { name: "drivers", paint: picture(0, DARK, 0, true), ready: drivers.ready },
   ], () => visible && !document.hidden && !workbenchOpen(), (on) => {
@@ -199,6 +200,7 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
     drivers.wait(on);
     if (on) return;
     // At full strength again, for when the visitor chooses them.
+    map.setPaintProperty("water", "raster-opacity", WATER_OPACITY);
     map.setPaintProperty("low-height", "raster-opacity", 1);
     for (const id of DRIVER_LAYERS) for (const [property, value] of Object.entries(STRENGTH[id])) map.setPaintProperty(id, property, value);
   });
