@@ -69,6 +69,9 @@ export function stretchWords({ whole, length_m, distance_m, places, parts }) {
   };
 }
 
+// water: whether water was found in both surveys. Some is missed, so the warning stays.
+export const waterWords = (water) => (water ? "Water that both surveys show is left uncoloured. Any colour still on water means nothing." : "Colours over water mean nothing.");
+
 export const patchyWords = (alone) => `Be careful: ${alone} other places look moved on their own, with no neighbours that did. ` +
   "Real retreat is mostly continuous, so this often means plants mistaken for ground, digging, or one poor survey.";
 
@@ -83,6 +86,22 @@ export function movedFinding({ banks, looked, gone, alone, patchy }) {
       patchy && patchyWords(alone)].filter(Boolean).join(" "),
   };
 }
+
+// The same for the report. speed is what yearly() says about the only stretch. With more than one, the report lists them.
+export function movedInReport(found, speed) {
+  const { headline, detail, more } = movedFinding(found);
+  const [bank, another] = found.banks;
+  if (!bank || another) return { headline, detail: [another ? "They are numbered on the map and listed below, the largest first." : detail, more].filter(Boolean).join(" ") };
+  const { value, range } = rounded(Math.abs(bank.whole.mean_m), bank.whole.range_m);
+  return {
+    headline: `The ${bank.foot ? "foot of the bank was cut" : "bank moved"} ${bank.whole.mean_m > 0 ? "back" : "forward"} ${value} ± ${range} m`,
+    detail: [`Average along about ${bank.length_m} m${speed ? `, or about ${speed.rate} m a year over ${speed.years} years. ${speed.care}` : "."}`, more].filter(Boolean).join(" "),
+  };
+}
+
+// Choosing a stretch in the list measures across the place that moved most. The number of that stretch, or -1 for any other line.
+export const whichWorst = (banks, line) => (line ? banks.findIndex(({ lines, moved_m, most_m }) =>
+  lines[moved_m.indexOf(most_m)]?.flat().every((value, i) => Math.abs(value - line.flat()[i]) < 1e-7)) : -1);
 
 export function movedWords(found) {
   const { headline, more } = movedFinding(found);

@@ -11,10 +11,11 @@ from .placing import Placed, place
 from .project import Project, ProjectError, open_project, save_project
 from .surveys import CheckedSurveys, Parts, Stretch, along_bank, check_surveys, clearest_step, face_parts, face_retreat
 from .twice import Twice, drawn_twice
+from .water import metres_into_water
 
 __all__ = ["AlignmentError", "CheckedFit", "CheckedSurveys", "Comparison", "Fit", "Frame", "MovedBank", "MovedBanks", "Parts", "Placed", "Pose", "Project",
            "ProjectError", "Retreat", "Sampler", "Scan", "Section", "Stretch",
            "Surface", "Twice", "Volume", "align", "align_and_check", "along_bank", "change_map", "check_surveys", "clearest_step",
            "compare_3d", "cross_section", "drawn_twice", "edge_retreat", "face_parts", "face_retreat", "moved_banks",
-           "edge_history", "in_millimetres", "inside", "open_project", "place", "prepare", "same_baseline", "save_project", "slice_3d", "surface_from_scan", "volume_change",
+           "edge_history", "in_millimetres", "inside", "metres_into_water", "open_project", "place", "prepare", "same_baseline", "save_project", "slice_3d", "surface_from_scan", "volume_change",
            "without_drawn_twice"]

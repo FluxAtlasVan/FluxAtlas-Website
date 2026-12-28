@@ -129,7 +129,7 @@ export function drawStretch(container, { distance_m, places, length_m, parts = [
   container.replaceChildren(svg, readout);
 }
 
-export const stretchColour = ({ mean_m, range_m }) => (Math.abs(mean_m) <= range_m ? "#8a9299" : mean_m > 0 ? "#d02f30" : "#2370cd");
+const stretchColour = ({ mean_m, range_m }) => (Math.abs(mean_m) <= range_m ? "#8a9299" : mean_m > 0 ? "#d02f30" : "#2370cd");
 
 // Both dates' own points near a line, at the same scale across and up, so that an undercut keeps its shape.
 // first and later are flat pairs of distance along the line and height, in metres.

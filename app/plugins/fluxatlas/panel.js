@@ -1,8 +1,9 @@
 // The steps a client follows: scan, baseline, stable ground, alignment, measuring.
+import { wayMoved } from "./arrow.js";
 import { EARLIEST, dateFromName, isPossible, today } from "./dates.js";
 import { Drawer, SiteMap } from "./map.js";
 import { download, openReport } from "./report.js";
-import { drawSection, drawSlice, drawStretch, stretchColour } from "./section.js";
+import { drawSection, drawSlice, drawStretch } from "./section.js";
 import { PHOTO_LAYERS, PHOTO_SOURCES, photosAt } from "./photos.js";
 import { CLOSEST, sharedAt, sharedLayer, sharedSource } from "./shared-pictures.js";
 import { SHORE_PANEL, ShorePanel } from "./shore-panel.js";
@@ -14,7 +15,7 @@ import { MAP_LAYERS, MAP_SOURCES, depthTile, reliefTile, structuresIn } from "./
 import { placeSearch } from "./find-place.js";
 import { openView } from "./view3d.js";
 import { waterTile } from "./water.js";
-import { bankWords, comparisonWords, distanceWords, EMAIL, movedCsv, movedWords, partsWords, refusalEmail, rounded, stretchCsv, stretchWords } from "./words.js";
+import { bankWords, comparisonWords, distanceWords, EMAIL, movedCsv, movedWords, partsWords, refusalEmail, rounded, stretchCsv, stretchWords, waterWords } from "./words.js";
 
 const CLOSE_ENOUGH = 13; // zoom
 
@@ -192,8 +193,7 @@ ${SHORE_PANEL}${PAIR_PANEL}${BLUFF_PANEL}
       <h3 data-part="measure-title">5. Measure change</h3>
       <div class="fluxatlas-ramp" data-part="ramp"></div>
       <p class="fluxatlas-ends"><span data-part="loss"></span><span>no change</span><span data-part="gain"></span></p>
-      <p class="fluxatlas-warning" data-part="water-warning" hidden>Colours over water mean nothing. Surveys only guess at
-        its surface.</p>
+      <p class="fluxatlas-warning" data-part="water-warning" hidden></p>
       <div data-part="fade">
         <div class="fluxatlas-fade"><span data-part="fade-from"></span>
           <input name="fade" type="range" min="0" max="100" value="0"><span data-part="fade-to"></span></div>
@@ -705,7 +705,7 @@ export function render(container, app) {
     part("moved").textContent = movedWords(result);
     part("moved-care").hidden = button("moved-csv").hidden = !result.banks.length;
     foundDrawer.marks = result.banks.flatMap(({ lines, moved_m }) => lines.map((line, i) =>
-      ({ ...middleOf(line), colour: stretchColour({ mean_m: moved_m[i], range_m: 0 }) })));
+      markFor(line, { mean_m: moved_m[i], range_m: 0 })));
     foundDrawer.draw();
     part("moved-list").replaceChildren(...result.banks.map((bank) => {
       const item = document.createElement("li");
@@ -761,9 +761,12 @@ export function render(container, app) {
   }
 
   // Each measuring line is 35 m long. The part around the bank is enough to see.
-  function middleOf([start, end]) {
+  // A black arrow the way the bank moved, or a grey line where that is too close to tell. Red and blue mean height on this map.
+  function markFor([start, end], { mean_m, range_m }) {
     const along = (share) => [0, 1].map((i) => start[i] + share * (end[i] - start[i]));
-    return { from: along(0.4), to: along(0.75) };
+    const clear = Math.abs(mean_m) > range_m;
+    const [from, to] = wayMoved([along(0.15), along(0.9)], mean_m);
+    return { from, to, colour: clear ? "#000000" : "#8a9299", head: clear };
   }
 
   function followed() {
@@ -787,7 +790,7 @@ export function render(container, app) {
     drawStretch(part("stretch-chart"), result);
     button("stretch-csv").hidden = false;
     bankDrawer.marks = result.places.flatMap((place, i) => (place
-      ? [{ ...middleOf(result.lines[i]), colour: stretchColour(place) }] : []));
+      ? [markFor(result.lines[i], place)] : []));
     bankDrawer.draw();
     return ["stretch", "stretch-chart"];
   }
@@ -1134,6 +1137,7 @@ export function render(container, app) {
     part("measure-title").textContent = surveys || state.saved ? "Measure change" : "5. Measure change";
     showSteps(surveys ? "surveys" : "scan");
     part("save-note").textContent = surveys ? SAVE_SURVEYS : SAVE_SCAN;
+    part("water-warning").textContent = `${waterWords(result.water)} Surveys only guess at its surface.`;
     part("water-warning").hidden = part("follow").hidden = part("find").hidden = !surveys;
     button("stretch-csv").hidden = true;
     part("sideways").textContent = surveys ? "How much this differs from place to place" : "Likely sideways error at the edge";

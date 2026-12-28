@@ -14,7 +14,7 @@ import laspy
 import numpy as np
 from fluxatlas_core import (AlignmentError, CheckedSurveys, Frame, Project, ProjectError, Retreat, Surface, align_and_check, along_bank,
                             bluff_trend, change_map, check_surveys, clearest_step, compare_3d, cross_section, drawn_twice, edge_history, edge_retreat, example,
-                            face_parts, face_retreat, in_millimetres, moved_banks, open_project, prepare, same_baseline, save_project, slice_3d, surface_from_scan, volume_change,
+                            face_parts, face_retreat, in_millimetres, metres_into_water, moved_banks, open_project, prepare, same_baseline, save_project, slice_3d, surface_from_scan, volume_change,
                             without_drawn_twice)
 from fluxatlas_core.placing import UPRIGHT_DEG
 from fluxatlas_models import find_place, has_position, read_model, write_placed
@@ -26,6 +26,7 @@ from scipy.ndimage import distance_transform_edt
 SEARCH_MARGIN_M = 20.0  # the alignment looks up to 12 m away, and turns the scan
 LOOK_AROUND_M = 400.0  # each way from the middle of the map, for a scan that does not say where it is
 MAX_PICTURE = 1500  # pixels
+SHORE_FADE_M = 10.0  # the change colours fade out over this distance from the shore
 LEAST_CELL_M = 1.0  # two surveys are compared as if their cells were at least this large. Smaller ones take four times the memory
 # Satellite surveys of the Arctic (ArcticDEM strips) all lie on one grid. In a smaller square than this, too few line up.
 STRIPS_EPSG, STRIPS_CELL_M, STRIPS_HALF_M = 3413, 2.0, 1500.0
@@ -390,21 +391,28 @@ class Session:
 
     def _change_picture(self) -> dict:
         change = change_map(*self.aligned)
+        later, baseline, checked = self.aligned
+        surveys = isinstance(checked, CheckedSurveys)
+        # Phone scans are small and hold hardly any water.
+        water = metres_into_water(baseline, change) if surveys else np.zeros(change.heights.shape, np.float32)
         rows, columns = (np.flatnonzero(np.isfinite(change.heights).any(axis=axis)) for axis in (1, 0))
         top, left, cell = rows[0], columns[0], change.cell_size
         heights = change.heights[top:rows[-1] + 1, left:columns[-1] + 1]
         step = max(1, int(np.ceil(max(heights.shape) / MAX_PICTURE)))
         shown = heights[::step, ::step]
         known = np.isfinite(shown)
+        wet = water[top:rows[-1] + 1, left:columns[-1] + 1][::step, ::step]
+        dry = known & (wet == 0)
         # Full colour at a round number that covers nearly all of the change.
-        scale = self._scale(shown[known])
+        scale = self._scale(shown[dry if dry.any() else known])
         part = np.clip(np.nan_to_num(shown) / scale, -1, 1)[..., None]
         colour = np.array(NO_CHANGE) + np.abs(part) * (np.where(part < 0, LOSS, GAIN) - np.array(NO_CHANGE))
         area = Surface(heights, change.west + left * cell, change.north - top * cell, cell, change.frame,
                        change.height_reference)
-        result = dict(change_scale_m=float(scale), picture=self._picture("change", np.dstack([colour, known * 255]), area))
-        later, baseline, checked = self.aligned
-        if isinstance(checked, CheckedSurveys):
+        seen = known * 255 * (1 - np.clip(wet / SHORE_FADE_M, 0, 1))
+        result = dict(change_scale_m=float(scale), water=bool((known & (wet > 0)).any()),
+                      picture=self._picture("change", np.dstack([colour, seen]), area))
+        if surveys:
             # Drawn where it was lined up to, so that ground that did not move stays still when the two are faded.
             pose = checked.fit.pose
             lined_up = replace(later, west=later.west + pose.d_east, north=later.north + pose.d_north)

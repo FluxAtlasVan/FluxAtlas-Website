@@ -116,7 +116,16 @@ aside:has(.fluxatlas) button[aria-label="Detach as a movable panel"] { display: 
 .fluxatlas-report figure > svg { display: block; width: 100%; max-height: 420px; }
 .report-section { max-width: 560px; }
 .fluxatlas-report figcaption { font-size: 13px; color: #51595f; margin-top: 4px; }
-.report-legend { display: flex; justify-content: center; gap: 10px; align-items: center; font-size: 13px; margin-top: 6px; }
+.report-legend { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 13px; margin-top: 6px; }
+.report-legend b { font-weight: 600; }
+.report-way { display: flex; gap: 8px; align-items: center; margin-left: 14px; }
+.report-way svg { width: 34px; height: 12px; }
+.report-data { position: relative; }
+.report-data summary { padding: 6px 12px; border: 1px solid #14171a; border-radius: 6px; background: #fff; cursor: pointer; list-style: none; }
+.report-data summary::-webkit-details-marker { display: none; }
+.report-data div { position: absolute; top: calc(100% + 4px); left: 0; z-index: 2; display: grid; min-width: 100%; padding: 6px; border: 1px solid #cdd3d7; border-radius: 6px; background: #fff; box-shadow: 0 6px 18px rgb(0 0 0 / 0.18); }
+.report-data button { border: 0; text-align: left; white-space: nowrap; }
+.report-data button:is(:hover, :focus-visible) { background: #eef1f3; }
 .report-legend i { width: 180px; height: 12px; border-radius: 3px; background: linear-gradient(to right, #d02f30, #efefef, #2370cd); }
 .fluxatlas-report section { margin-bottom: 16px; break-inside: avoid; }
 .fluxatlas-report ul { list-style: disc; padding-left: 20px; }

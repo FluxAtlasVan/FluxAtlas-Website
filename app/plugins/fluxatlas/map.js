@@ -1,4 +1,6 @@
 // Shows pictures on GeoLibre's map and lets the client draw on it.
+import { arrowHead } from "./arrow.js";
+
 const ORDER = ["image", "baseline", "later", "scan", "change"]; // bottom to top; drawings go above all of them
 
 export class SiteMap {
@@ -108,7 +110,7 @@ export class Drawer {
     this.id = `fluxatlas-draw-${name}`;
     this.shapes = [];
     this.corners = null; // null when not drawing
-    this.marks = []; // results to show with the shape: { from, to, colour }
+    this.marks = []; // results to show with the shape: { from, to, colour, head }. head: draw an arrow
     this.click = (event) => {
       this.corners.push([event.lngLat.lng, event.lngLat.lat]);
       if (this.line && this.corners.length === 2) this.finish();
@@ -161,7 +163,14 @@ export class Drawer {
   draw() {
     const { map } = this.site;
     const shape = (type, coordinates) => ({ type: "Feature", properties: {}, geometry: { type, coordinates } });
-    const features = this.marks.map(({ from, to, colour }) => ({ ...shape("LineString", [from, to]), properties: { colour } }));
+    const features = this.marks.flatMap(({ from, to, colour, head }) => {
+      const mark = (type, coordinates) => ({ ...shape(type, coordinates), properties: { colour } });
+      if (!head) return [mark("LineString", [from, to])];
+      const east = Math.cos((to[1] * Math.PI) / 180); // a degree east is this much shorter than a degree north
+      const { neck, corners } = arrowHead([from, to].map(([x, y]) => [x * east, y]), 5 / 111_195, 4 / 111_195); // metres
+      const [end, ...points] = [neck, ...corners].map(([x, y]) => [x / east, y]);
+      return [mark("LineString", [from, end]), mark("Polygon", [[...points, points[0]]])];
+    });
     features.push(...this.shapes.map((corners) => (this.line || this.path
       ? shape("LineString", corners) : shape("Polygon", [[...corners, corners[0]]]))));
     if (this.corners?.length) {
@@ -175,8 +184,8 @@ export class Drawer {
       map.addSource(this.id, { type: "geojson", data });
       const add = (id, type, paint, filter) =>
         map.addLayer({ id: `${this.id}-${id}`, type, source: this.id, paint, ...(filter && { filter }) });
-      add("fill", "fill", { "fill-color": this.colour, "fill-opacity": this.fill }, ["==", ["geometry-type"], "Polygon"]);
-      add("line", "line", { "line-color": ["coalesce", ["get", "colour"], this.colour], "line-width": ["case", ["has", "colour"], 4, 2] });
+      add("fill", "fill", { "fill-color": ["coalesce", ["get", "colour"], this.colour], "fill-opacity": ["case", ["has", "colour"], 1, this.fill] }, ["==", ["geometry-type"], "Polygon"]);
+      add("line", "line", { "line-color": ["coalesce", ["get", "colour"], this.colour], "line-width": ["case", ["all", ["has", "colour"], ["==", ["geometry-type"], "Polygon"]], 0, 2] });
       add("corners", "circle", { "circle-color": "#ffffff", "circle-radius": 4, "circle-stroke-color": this.colour, "circle-stroke-width": 2 },
         ["in", ["geometry-type"], ["literal", ["Point", "MultiPoint"]]]);
     }

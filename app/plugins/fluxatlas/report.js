@@ -1,9 +1,11 @@
 // The report: results in plain words first, then the numbers an engineer will ask for. The browser prints it or
 // saves it as a PDF. Nothing leaves this computer.
+import { arrowHead, wayMoved } from "./arrow.js";
 import { historyKey, drawHistory, historyCsv, historyFile, historyWords } from "./history.js";
-import { FOOT_KEY, drawSection, drawStretch, stretchColour } from "./section.js";
+import { FOOT_KEY, drawSection, drawStretch } from "./section.js";
 import { rateWords, yearly } from "./survey-pair.js";
-import { bankWords, movedCsv, movedFinding, numbersCsv, retreatWords, sectionCsv, stretchCsv, stretchWords, undercutFinding, volumeWords } from "./words.js";
+import { bankWords, movedCsv, movedInReport, numbersCsv, retreatWords, rounded, sectionCsv, stretchCsv, stretchWords,
+  undercutFinding, volumeWords, waterWords, whichWorst } from "./words.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 const PURPLE = "#7c3aed";
@@ -57,8 +59,8 @@ export function labelSpot(lines, size, taken, { left, top, width, height }) {
 }
 
 // The change map, drawn from the same pictures as the map in the app. North is up. close: only around the shapes. banks: the
-// stretches that the search found, largest first.
-function drawMap(pictures, shapes, urls, close, banks) {
+// stretches that the search found, largest first. across: metres that the bank moved back on the line someone drew, or 0.
+function drawMap(pictures, shapes, urls, close, banks, across) {
   const place = flat(pictures.change.corners);
   const { left, top, width, height } = mapWindow(pictures.change.corners.map(place),
     close && [...Object.values(shapes).filter(Boolean).flat(), ...banks.flatMap(({ lines }) => lines.flat())].map(place));
@@ -85,14 +87,23 @@ function drawMap(pictures, shapes, urls, close, banks) {
   const line = { fill: "none", stroke: PURPLE, "stroke-width": size * 0.35 };
   if (shapes.volume) add("polygon", { points: path(shapes.volume), ...line });
   if (shapes.stretch) add("polyline", { points: path(shapes.stretch), ...line });
-  if (shapes.retreat) add("polyline", { points: path(shapes.retreat), ...line });
   const text = { "font-size": size * 2.4, "font-weight": 600, fill: "#14171a", stroke: "#fff", "stroke-width": size * 0.5, "paint-order": "stroke" };
+  // Black, because red and blue already mean height here.
+  const arrow = (ends, moved_m, colour, big) => {
+    const way = wayMoved(ends.map(place), moved_m);
+    const { neck, corners } = arrowHead(way, size * 0.85 * big, size * 0.6 * big);
+    add("path", { d: `M${way[0]}L${neck}`, fill: "none", stroke: colour, "stroke-width": size * 0.12 * big });
+    add("path", { class: "way", d: `M${corners.join("L")}Z`, fill: colour });
+  };
   const labels = [];
-  banks.forEach(({ lines, moved_m }, i) => {
-    lines.forEach((ends, k) => add("polyline", { points: path(ends), fill: "none", "stroke-width": size * 0.35,
-      stroke: stretchColour({ mean_m: moved_m[k], range_m: 0 }) }));
-    if (i < MOST_BANKS) labels.push(labelSpot(lines.map((ends) => ends.map(place)), size, labels, { left, top, width, height }));
+  const chosen = whichWorst(banks, shapes.retreat);
+  banks.forEach(({ lines, moved_m, most_m }, i) => {
+    lines.forEach((ends, k) => { if (!(across && i === chosen && moved_m[k] === most_m)) arrow(ends, moved_m[k], "#000", 1); });
+    if (banks.length > 1 && i < MOST_BANKS) labels.push(labelSpot(lines.map((ends) => ends.map(place)), size, labels, { left, top, width, height }));
   });
+  // Last, so that nothing hides it.
+  if (shapes.retreat && across) arrow(shapes.retreat, across, PURPLE, 1.7);
+  else if (shapes.retreat) add("polyline", { points: path(shapes.retreat), ...line });
   labels.forEach(([x, y], i) => add("text", { x, y: y + size * 0.8, "text-anchor": "middle", ...text }, `${i + 1}`));
   const bar = [1000, 500, 200, 100, 50, 20, 10, 5, 2, 1].find((metres) => metres <= width * 0.25) ?? 0.5;
   const [x, y] = [left + size * 2, top + height - size * 2];
@@ -128,19 +139,25 @@ export function openReport(work) {
       document.title = `FluxAtlas report ${day}`; // the browser suggests this as the file name
       window.print();
       document.title = before;
-    }),
-    tool("Numbers (CSV)", "csv", () => download(`change-${day}.csv`, numbersCsv(work))));
-  if (retreat?.section) tools.append(tool("Cross-section (CSV)", "section-csv", () => download(`cross-section-${day}.csv`, sectionCsv(retreat.section))));
-  if (stretch) tools.append(tool("Places along the bank (CSV)", "report-stretch-csv", () => download(`bank-${baselineDay}-to-${day}.csv`, stretchCsv(stretch))));
-  if (moved?.banks.length) tools.append(tool("Banks that moved (CSV)", "report-moved-csv", () => download(`banks-${baselineDay}-to-${day}.csv`, movedCsv(moved.banks))));
-  if (history) tools.append(tool(history.scans ? "Every day (CSV)" : "Every year (CSV)", "report-history-csv", () => download(historyFile(history), historyCsv(history))));
+    }));
+  const files = [tool("Numbers", "csv", () => download(`change-${day}.csv`, numbersCsv(work)))];
+  if (retreat?.section) files.push(tool("Cross-section", "section-csv", () => download(`cross-section-${day}.csv`, sectionCsv(retreat.section))));
+  if (stretch) files.push(tool("Places along the bank", "report-stretch-csv", () => download(`bank-${baselineDay}-to-${day}.csv`, stretchCsv(stretch))));
+  if (moved?.banks.length) files.push(tool("Banks that moved", "report-moved-csv", () => download(`banks-${baselineDay}-to-${day}.csv`, movedCsv(moved.banks))));
+  if (history) files.push(tool(history.scans ? "Every day" : "Every year", "report-history-csv", () => download(historyFile(history), historyCsv(history))));
+  const data = make("details", "", { className: "report-data" });
+  const choices = make("div");
+  choices.append(...files);
+  data.append(make("summary", "Download data ▾", { title: "CSV files" }), choices);
+  data.addEventListener("click", ({ target }) => { if (target.closest("button")) data.open = false; });
+  tools.append(data);
   tools.append(tool("Close", "close-report", () => dialog.close()));
 
   const page = make("article");
   const title = make("h1", "How the ground changed");
   name.addEventListener("input", () => { title.textContent = name.value.trim() || "How the ground changed"; });
   const from = `${baseline}${baselineDay ? ` (${baselineDay})` : ""}`;
-  page.append(title, make("p", surveys ? `Public survey of ${day}, compared with one of ${baselineDay}.` : `Scan of ${day}, compared with ${from}.`, { className: "report-when" }));
+  page.append(title, make("p", surveys ? `Public surveys of ${baselineDay} and ${day}.` : `Scan of ${day}, compared with ${from}.`, { className: "report-when" }));
 
   const withRate = (result) => {
     const { detail, ...words } = retreatWords(result, surveys ? "bank" : "edge");
@@ -148,9 +165,17 @@ export function openReport(work) {
   };
   const findings = make("div", "", { className: "report-findings" });
   const along = stretch && stretchWords(stretch);
-  const search = moved && movedFinding(moved);
-  if (search) search.detail += search.more && ` ${search.more}`;
-  const measured = [along && { ...along, detail: `${along.detail}${rateWords(stretch.whole, surveys)} ${along.more}` }, ...undercutFinding(retreat?.parts), retreat && !retreat.no_edge && withRate(retreat), volume && volumeWords(volume), search].filter(Boolean);
+  const banks = moved?.banks ?? [];
+  const search = moved && movedInReport(moved, banks.length === 1 && yearly(banks[0].whole, surveys));
+  const across = retreat && !retreat.no_edge && Math.abs(retreat.mean_m) > retreat.range_m ? retreat.mean_m : 0; // 0 when not clear
+  const worst = across ? whichWorst(banks, shapes.retreat) : -1;
+  const atWorst = () => {
+    const { value, range } = rounded(Math.abs(across), retreat.range_m);
+    return { headline: banks.length > 1 ? `${across > 0 ? "Back" : "Forward"} ${value} ± ${range} m where stretch ${worst + 1} moved most` : `${value} ± ${range} m where it moved most`,
+      detail: "Measured over 10 m of bank, at the purple arrow." };
+  };
+  const measured = [along && { ...along, detail: `${along.detail}${rateWords(stretch.whole, surveys)} ${along.more}` }, ...undercutFinding(retreat?.parts), banks.length > 0 && search,
+    retreat && !retreat.no_edge && (worst >= 0 ? atWorst() : withRate(retreat)), volume && volumeWords(volume), !banks.length && search].filter(Boolean);
   for (const { headline, detail } of measured) {
     const box = make("div");
     box.append(make("h2", headline), make("p", detail));
@@ -160,12 +185,25 @@ export function openReport(work) {
 
   const figure = make("figure");
   const legend = make("div", "", { className: "report-legend" });
-  legend.append(make("span", `${checked.change_scale_m} m lost`), make("i"), make("span", `${checked.change_scale_m} m gained`));
-  const marks = [moved?.banks.length && `The numbers mark the stretches that moved, as listed below. Short lines show where they were measured${surveys ? ", red where the bank moved back and blue where it moved forward" : ""}.`,
+  legend.append(make("b", "Height change"), make("span", `${checked.change_scale_m} m lower`), make("i"), make("span", `${checked.change_scale_m} m higher`));
+  const arrows = banks.length > 0 || across !== 0;
+  if (arrows) {
+    const key = document.createElementNS(SVG, "svg");
+    key.setAttribute("viewBox", "0 0 34 12");
+    const { neck, corners } = arrowHead([[0, 6], [34, 6]], 11, 9);
+    for (const [d, stroke] of [[`M0 6L${neck}`, "#000"], [`M${corners.join("L")}Z`, "none"]]) {
+      const part = document.createElementNS(SVG, "path");
+      for (const [name, value] of Object.entries({ d, stroke, "stroke-width": 1.6 })) part.setAttribute(name, value);
+      key.append(part);
+    }
+    const box = make("span", "", { className: "report-way" });
+    box.append(key, `Way the ${surveys ? "bank" : "edge"} moved`);
+    legend.append(box);
+  }
+  const marks = [arrows && "Arrows show direction, not distance.",
     stretch && "The purple line follows the bank that was measured.", volume && shapes.volume && "The purple outline is the area measured for volume.",
-    retreat && shapes.retreat && "The purple line crosses the edge that was measured."].filter(Boolean).join(" ");
-  figure.append(drawMap(pictures, shapes, urls, Boolean(surveys), moved?.banks ?? []), legend, make("figcaption",
-    `Height change since ${surveys ? baselineDay : "the baseline"}. Red ground is lower now and blue ground is higher. ${marks}`));
+    surveys && waterWords(checked.water)].filter(Boolean).join(" ");
+  figure.append(drawMap(pictures, shapes, urls, Boolean(surveys), banks, across), legend, make("figcaption", marks));
   page.append(figure);
 
   if (stretch) {
@@ -187,7 +225,7 @@ export function openReport(work) {
     const chart = make("figure", "", { className: "fluxatlas-section report-section" });
     drawSection(chart, retreat.section, surveys ? [surveys.earlier.year, surveys.later.year] : undefined);
     chart.lastElementChild?.remove(); // how to read values with a pointer
-    chart.append(make("figcaption", "The ground along the purple line on both dates. Heights are stretched to show detail."));
+    chart.append(make("figcaption", `Height in metres along the purple ${across ? "arrow" : "line"}. Heights are stretched to show detail.`));
     page.append(chart);
   }
 
@@ -198,35 +236,32 @@ export function openReport(work) {
     box.append(make("h3", heading), ul);
     page.append(box);
   };
-  if (moved?.banks.length) list(`Banks that clearly moved within about 500 m, ${baselineDay} to ${day}`, [
-    ...moved.banks.slice(0, MOST_BANKS).map((bank) => {
+  if (banks.length > 1) {
+    list(`Banks that clearly moved within about 500 m, ${baselineDay} to ${day}`, banks.slice(0, MOST_BANKS).map((bank) => {
       const speed = yearly(bank.whole, surveys);
       return `${bankWords(bank)}${speed ? `, about ${speed.rate} m a year` : ""}.`;
-    })], "ol");
-  const speed = moved?.banks.length && yearly(moved.banks[0].whole, surveys);
-  if (speed) page.append(make("p", `The yearly figures are averages over ${speed.years} years. ${speed.care}`, { className: "report-after-list" }));
-  if (moved?.banks.length > MOST_BANKS) page.append(make("p", `${moved.banks.length - MOST_BANKS} smaller stretches are on the map without a number, and in the CSV file.`, { className: "report-after-list" }));
-  list("Why these numbers can be used", surveys ? [
-    "The two surveys passed a check that they line up. A pair that fails gets no numbers and no report.",
-    `The check used ${Math.round(checked.stable_m2 / 10_000)} squares of 100 m where the ground is uneven. The later survey was moved ` +
-      `${cm(Math.hypot(checked.d_east, checked.d_north))} sideways to match.`,
-    "“±” and “most likely between” mean a 95% range: about 19 times in 20, the true value should be inside it. " +
-      "On inland banks that should not have moved, it was at least 93 times in 100.",
+    }), "ol");
+    const speed = yearly(banks[0].whole, surveys);
+    const after = [speed && `The yearly figures are averages over ${speed.years} years.`, speed && !findings.textContent.includes(speed.care) && speed.care,
+      banks.length > MOST_BANKS && `${banks.length - MOST_BANKS} smaller stretches are on the map without a number, and in the CSV file.`].filter(Boolean).join(" ");
+    if (after) page.append(make("p", after, { className: "report-after-list" }));
+  }
+  list("How sure this is", surveys ? [
+    "The two surveys line up on ground that did not change.",
+    "± and “most likely between” are a 95% range: about 19 times in 20, the true value should be inside it.",
   ] : [
-    "The scan passed every alignment check. A scan that fails gets no numbers and no report.",
-    `It was lined up using ${Math.round(checked.stable_m2).toLocaleString("en-CA")} m² of ground that the person who made this report marked as unmoved.`,
+    `The scan passed every alignment check. It was lined up on ${Math.round(checked.stable_m2).toLocaleString("en-CA")} m² of ground that the person who made this report marked as unmoved.`,
     `On ground kept out of the fit as a test, the two dates typically agree to within ${cm(checked.held_out_rms_m)}.`,
-    measured.length && "“Most likely between” means a 95% range: about 19 times in 20, the true value should be inside it. In trials on real " +
+    measured.length && "“Most likely between” is a 95% range: about 19 times in 20, the true value should be inside it. In trials on real " +
       "sea cliffs, the range for an edge held only 83 to 91 times in 100, so allow a little more.",
   ]);
   list("What this report cannot tell you", [
     ...checked.cautions,
-    "Whether the whole area sank or rose evenly. Lining up the two dates removes that.",
-    "Whether ground was lost from under an overhang, or is hidden by plants or snow.",
-    surveys && "Whether plants were mistaken for ground. The agencies remove them by computer, and not always the same way.",
-    moved?.banks.length && "Whether each stretch is really a bank. Building work, vehicles, trains and moving dunes show up too. Look at the photos first.",
-    moved && "Banks under 2.5 m high, and movement under 1 m. The search leaves those out.",
-    "When the change happened, why, or how fast it will continue.",
+    "Whether the whole area sank or rose evenly. Lining up the two dates hides that.",
+    "Whether plants, snow or an overhang hid the real ground.",
+    banks.length && "Whether it was erosion. Building work, vehicles and moving dunes look the same, so check photos.",
+    moved && "Whether banks under 2.5 m high moved, or any bank moved less than 1 m. The search leaves those out.",
+    "When the change happened, why, or whether it will continue.",
     checked.relative_only && "The exact position on Earth. Both dates are phone scans, so this shows change between them only.",
     volume?.covered < 0.95 && `The whole outline. Only ${(100 * volume.covered).toFixed(0)}% of it could be measured, and the rest is not included.`,
     volume?.steep > 0.2 && `Volume as surely as usual: ${(100 * volume.steep).toFixed(0)}% of the area is steeper than 45°.`,
@@ -237,16 +272,12 @@ export function openReport(work) {
   const row = (label, value) => { const tr = make("tr"); tr.append(make("th", label), make("td", value)); table.append(tr); return tr; };
   const m = (value, digits = 3) => `${value.toFixed(digits)} m`;
   if (retreat && !retreat.no_edge) {
-    row("Edge moved back", `${m(retreat.mean_m, 2)} ± ${m(retreat.range_m, 2)} (95%)`);
-    if (retreat.parts) {
-      for (const [name, where] of [["foot", "a fifth"], ["top", "four fifths"]]) {
-        const { mean_m, range_m } = retreat.parts[name];
-        row(`Moved back near the ${name}, ${where} of the way up`, `${m(mean_m, 2)} ± ${m(range_m, 2)} (95%)`);
-      }
-    }
-    row("Smallest and largest single profile", `${m(retreat.least_m, 2)} and ${m(retreat.most_m, 2)}`);
-    row("Profiles, over 10 m of edge", `${retreat.profiles}${retreat.missed ? `. The edge was not found on ${retreat.missed} more` : ""}`);
+    const back = ({ mean_m, range_m }) => `${m(mean_m, 2)} ± ${m(range_m, 2)}`;
+    row(`${surveys ? "Bank" : "Edge"} moved back${surveys ? ", half way up" : ""} (95%)`, back(retreat));
+    if (retreat.parts) row("The same, a fifth and four fifths of the way up", `${back(retreat.parts.foot)}, and ${back(retreat.parts.top)}`);
+    row("Single profiles", `${m(retreat.least_m, 2)} to ${m(retreat.most_m, 2)}, on ${retreat.profiles} profiles over 10 m${retreat.missed ? `. Not found on ${retreat.missed} more` : ""}`);
   }
+  if (moved) row("Steep places searched", `${moved.looked}, within about 500 m`);
   if (volume) {
     row("Net volume change", `${volume.net_m3.toFixed(1)} ± ${volume.range_m3.toFixed(1)} m³ (95%)`);
     row("Area measured", `${volume.area_m2.toFixed(0)} m², ${(100 * volume.covered).toFixed(0)}% of the outline`);
@@ -257,27 +288,26 @@ export function openReport(work) {
   row("Misfit (RMS, best 60% of cells)", m(checked.rms_m));
   row(surveys ? "Difference between two halves of the area" : "Misfit on ground left out of the fit", m(checked.held_out_rms_m));
   row(surveys ? "How much the sideways fit differs from place to place" : "Likely sideways error at the scan's edge", `${m(checked.position_uncertainty_m, 2)} (one standard deviation)`);
-  row("Stable ground used", `${checked.stable_m2.toFixed(0)} m²`);
+  row("Stable ground used", `${Math.round(checked.stable_m2).toLocaleString("en-CA")} m²${surveys ? ` (${Math.round(checked.stable_m2 / 10_000)} squares of 100 m)` : ""}`);
   row("Height reference", checked.height_reference);
-  for (const [name, survey] of surveys ? [["Earlier survey", surveys.earlier], ["Later survey", surveys.later]] : []) {
-    row(name, `${survey.label}. ${survey.credit}`);
+  if (surveys) {
+    row("Surveys", `${surveys.earlier.label}, and ${surveys.later.label}`);
+    row("Source", [...new Set([surveys.earlier.credit, surveys.later.credit])].join(". "));
   }
   for (const { role, name: file } of sources) row(role === "scan" ? "Scan" : "Baseline file", file);
   const [[west, north], , [east, south]] = pictures.change.corners;
   const centre = row("Centre of the map", `${((north + south) / 2).toFixed(5)}, ${((west + east) / 2).toFixed(5)} (latitude, longitude)`);
   centre.hidden = true;
   where.addEventListener("change", () => { centre.hidden = !where.checked; });
-  details.append(make("h3", "Details for an engineer"), table, make("p", surveys
-    ? "Method: the sideways and height offset between the surveys is measured on each 100 m square of uneven ground, and the later survey " +
-      "is moved by the middle value. Movement is measured where each profile crosses half the height of the bank, and on banks of 5 m or more also a fifth and four fifths of it. The ranges come from " +
-      "how much the squares and the profiles differ, and from the cell size. They were tested on made-up cliffs and on inland banks in " +
-      "several countries that should not have moved."
-    : "Method: the scan is shifted and turned (east, north, up and about the vertical) to fit the baseline on stable ground. It is " +
-    "never tilted or stretched. The ranges come from repeating the fit on 24 random redraws of that ground, and from how much " +
-    "unmoved ground still differs. They were tested on made-up banks, and on real sea cliffs with invented phone scans, where those for an edge " +
-    "came out too narrow. They leave out errors in the baseline and plants."));
-  page.append(details, make("footer", `Made with FluxAtlas on ${new Date().toLocaleDateString("en-CA")}. This is a prototype and its ` +
-    "limits are provisional. It is a measurement, not an engineering assessment or advice about safety."));
+  details.append(make("h3", "Technical details"), table, make("p", surveys
+    ? "Method: the offset between the surveys is measured on each 100 m square of uneven ground, and the later survey is moved by the middle " +
+      "value. Movement is measured where each profile crosses half the height of the bank. The ranges come from how much the squares and the " +
+      "profiles differ, and from the cell size. On inland banks that should not have moved, they held at least 93 times in 100."
+    : "Method: the scan is shifted and turned about the vertical to fit the baseline on stable ground, never tilted or stretched. The ranges " +
+      "come from repeating the fit on 24 random redraws of that ground, and from how much unmoved ground still differs. They leave out errors " +
+      "in the baseline and plants."));
+  page.append(details, make("footer", `Made with FluxAtlas on ${new Date().toLocaleDateString("en-CA")}. A prototype, with provisional limits. ` +
+    "Not an engineering assessment or advice about safety."));
 
   dialog.append(tools, page);
   dialog.addEventListener("close", () => {
