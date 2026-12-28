@@ -69,6 +69,8 @@ dd small { font-size: 0.62em; font-weight: 500; color: var(--soft); letter-spaci
   background: linear-gradient(var(--paper), transparent); opacity: 0.14; }
 #map { position: absolute; inset: 0; }
 #globe:not(.exploring) #map { pointer-events: none; }
+#globe:not(.exploring):has(#explore:not([hidden])) { cursor: pointer; } /* a click opens it, as the button does */
+#globe > :not(#map) { cursor: auto; }
 .globe-text { position: absolute; left: clamp(20px, 5vw, 72px); bottom: 12vh; z-index: 2; max-width: 430px; }
 .globe-text p { margin: 16px 0 24px; color: #cbd5de; }
 .globe-key { position: absolute; right: 24px; bottom: 40px; z-index: 2; padding: 6px 12px; border-radius: 8px; background: rgb(4 8 14 / 0.72); }

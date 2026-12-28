@@ -226,6 +226,8 @@ new IntersectionObserver(async ([entry], observer) => {
   let early = false; // someone pressed the button before the globe was there
   const press = () => { early = true; say("Loading the globe…"); };
   explore.addEventListener("click", press);
+  // A click on the preview does what the button does. The map takes no clicks until then, so they land on the section itself.
+  globe.addEventListener("click", ({ target }) => { if (target === globe && !explore.hidden) explore.click(); });
   try {
     const { startGlobe } = await import("./globe.js");
     await startGlobe({ openWorkbench, prepareWorkbench, workbenchOpen });
