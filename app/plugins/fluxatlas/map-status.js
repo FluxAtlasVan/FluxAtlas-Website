@@ -51,6 +51,7 @@ export function watchMap(map, names, tell, wait = 1000) {
         if (whole.delete(id)) {
           if (source.updateImage) source.updateImage({ url: source.url });
           else if (source.setUrl && source.url) source.setUrl(source.url);
+          else if (source.setData) source.setData(source.serialize().data); // lines in one file
         }
         // MapLibre 6.22 needs a different way for each kind. Reloading a whole vector source waits forever for the tiles that had
         // failed. Reloading one picture tile that had failed draws it before it has come, which is an error.

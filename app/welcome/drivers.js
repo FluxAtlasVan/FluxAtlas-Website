@@ -1,0 +1,117 @@
+// "What drives erosion" on the globe: a longer ice-free season, warming permafrost, sea level rise and floods.
+// The pictures are made once by scripts/make_driver_tiles.py. See docs/what-drives-erosion.md before changing the words.
+import { statusLine, watchMap } from "../plugins/fluxatlas/map-status.js";
+
+const MADE = "/driver-tiles";
+// Colours, from little to much. The same lists are in scripts/make_driver_tiles.py.
+export const ICE = ["#125a78", "#35b3c6", "#e2fdff"]; // 0 to 120 days
+export const WATER = ["#123a78", "#2b7fe0", "#7fd4ff", "#ffffff"]; // 0 to 6 m, and 10 to 60 cm of sea level rise
+export const [SOON, LATER] = ["#e3202f", "#ffa8a6"];
+const NAMES = { ice: "ice-free season", frost: "permafrost", flood: "floods", coast: "sea level rise" };
+const PICTURES = ["frost", "flood", "ice"]; // from the bottom up. The coast goes on top
+export const TOO_CLOSE = 12; // from here on a visitor looks at one site, and these maps are far too coarse for that
+const COAST_GONE = 8; // the line gives way to the floods themselves
+
+const bits = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+let index;
+function openIndex() {
+  index ??= (async () => {
+    const response = await fetch(`${MADE}/index.json`);
+    if (!response.ok) throw new Error(`What drives erosion: error ${response.status}`);
+    const { tiles } = await response.json();
+    return Object.fromEntries(Object.entries(tiles).map(([name, zooms]) => [name, zooms.map(bits)]));
+  })().catch((error) => { index = undefined; throw error; });
+  return index;
+}
+
+// For the map's protocol list: addresses look like driver://flood/z/x/y
+export async function driverTile({ url }, { signal }) {
+  const [name, ...at] = url.slice("driver://".length).split("/");
+  const [z, x, y] = at.map(Number);
+  const place = y * 2 ** z + x;
+  if (!((await openIndex())[name][z][place >> 3] & (128 >> (place & 7)))) {
+    return { data: await createImageBitmap(new ImageData(1, 1)) }; // nothing here, and nobody is asked for it
+  }
+  const response = await fetch(`${MADE}/${name}/${z}/${x}/${y}.webp`, { signal });
+  if (!response.ok) throw new Error(`What drives erosion: error ${response.status}`);
+  return { data: await response.arrayBuffer() };
+}
+
+export const DRIVER_LAYERS = [...PICTURES, "coast"].map((name) => `driver-${name}`);
+// The strength of each layer. The turning globe fades them in and out, see front-fade.js.
+export const STRENGTH = Object.fromEntries(DRIVER_LAYERS.map((id) => [id, id === "driver-coast"
+  ? { "line-opacity": ["interpolate", ["linear"], ["zoom"], COAST_GONE - 2, 1, COAST_GONE, 0] } : { "raster-opacity": 1 }]));
+
+// below is the layer that these go under.
+export function erosionDrivers(map, addProtocol, below) {
+  const panel = document.querySelector("#drivers");
+  const chosen = new Set(Object.keys(NAMES));
+  let on = false;
+  let waiting = false; // they load, but front-fade.js decides whether they are seen
+  addProtocol("driver", driverTile);
+
+  const [status, words, again] = ["#drivers-status", "#drivers-status-text", "#drivers-again"].map((id) => document.querySelector(id));
+  const say = statusLine(status, words, again);
+  const watched = () => (on ? Object.fromEntries([...chosen].map((name) => [`driver-${name}`, NAMES[name]])) : {});
+  const watch = watchMap(map, watched, ({ loading, failed }) => {
+    if (!on) return;
+    if (loading.length) say("Loading…");
+    else if (failed.length) say("Some of the map could not be loaded.", true);
+    else tellZoom();
+  }, 500);
+  again.addEventListener("click", () => { say(""); watch.retry(); });
+
+  function tellZoom() {
+    const zoom = map.getZoom();
+    say(!chosen.size ? "" : zoom >= TOO_CLOSE ? "Too coarse to show one site. Zoom out to see it."
+      : zoom >= COAST_GONE && chosen.has("coast") ? "Zoom out to see sea level rise. Up close, floods show where the sea could reach." : "");
+  }
+
+  function addLayers() {
+    const credit = { ice: "Sea ice: Copernicus ERA5", frost: "Permafrost: Karjalainen 2018",
+      flood: "Floods: JRC, Deltares", coast: "Sea level: IPCC AR6" };
+    const last = { ice: 5, frost: 6, flood: 8 }; // the closest zoom that was made
+    for (const name of PICTURES) {
+      map.addSource(`driver-${name}`, { type: "raster", tileSize: 256, maxzoom: last[name], tiles: [`driver://${name}/{z}/{x}/{y}`], attribution: credit[name] });
+      map.addLayer({ id: `driver-${name}`, type: "raster", source: `driver-${name}`, maxzoom: TOO_CLOSE,
+        paint: { "raster-fade-duration": 150, ...STRENGTH[`driver-${name}`] } }, below);
+    }
+    map.addSource("driver-coast", { type: "geojson", data: `${MADE}/coast.json`, attribution: credit.coast });
+    map.addLayer({ id: "driver-coast", type: "line", source: "driver-coast", maxzoom: COAST_GONE, layout: { "line-join": "round", "line-cap": "round" }, paint: {
+      "line-color": ["interpolate", ["linear"], ["get", "cm"], ...WATER.flatMap((colour, i) => [10 + 50 * i / (WATER.length - 1), colour])],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 1, 1.2, 6, 3], ...STRENGTH["driver-coast"] } }, below);
+  }
+
+  function show() {
+    if ((on || waiting) && !map.getSource("driver-ice")) addLayers();
+    if (!map.getSource("driver-ice")) return;
+    for (const name of Object.keys(NAMES)) {
+      map.setLayoutProperty(`driver-${name}`, "visibility", waiting || (on && chosen.has(name)) ? "visible" : "none");
+    }
+  }
+  const across = (colours) => `linear-gradient(90deg, ${colours.join(", ")})`;
+  for (const [id, colours] of [["#drivers-ice", ICE], ["#drivers-coast", WATER], ["#drivers-flood", WATER]]) {
+    panel.querySelector(id).style.background = across(colours);
+  }
+  panel.style.setProperty("--soon", SOON);
+  panel.style.setProperty("--later", LATER);
+  for (const box of panel.querySelectorAll("[data-driver]")) {
+    box.addEventListener("change", () => {
+      chosen[box.checked ? "add" : "delete"](box.dataset.driver);
+      say("");
+      show();
+      tellZoom();
+      watch.check();
+    });
+  }
+  return {
+    set(value) {
+      if (value !== on) say("");
+      on = value;
+      panel.hidden = !on;
+      show();
+    },
+    wait(value) { waiting = value; show(); },
+    ready: () => DRIVER_LAYERS.every((id) => map.isSourceLoaded(id) && !watch.failed(id)),
+  };
+}

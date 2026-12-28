@@ -72,13 +72,16 @@ dd small { font-size: 0.62em; font-weight: 500; color: var(--soft); letter-spaci
 .globe-text { position: absolute; left: clamp(20px, 5vw, 72px); bottom: 12vh; z-index: 2; max-width: 430px; }
 .globe-text p { margin: 16px 0 24px; color: #cbd5de; }
 .globe-key { position: absolute; right: 24px; bottom: 40px; z-index: 2; padding: 6px 12px; border-radius: 8px; background: rgb(4 8 14 / 0.72); }
+#globe.front .globe-key { bottom: 64px; } /* the turning globe credits every map it goes round, which can take two lines */
 #delta-key button { font: inherit; padding: 0 10px; border: 1px solid rgb(255 255 255 / 0.4); border-radius: 6px; background: none; color: #fff; cursor: pointer; }
 /* The keys of the turning globe swap halfway through its fade, one after the other, so that they never overlap. See front-fade.js. */
-#globe:not(.front) #front-key { display: none; }
-#front-key { opacity: 0; } .near-water { --c: #78e6d8; } .far-above { --c: #0e1326; } .far-above::before { outline: 1px solid rgb(255 255 255 / 0.5); }
-#globe.front :is(#water-key, #front-key) { transition: opacity 0.5s 2.5s; }
-#globe.front.heights #water-key, #globe.front:not(.heights) #front-key { opacity: 0; transition-delay: 2s; }
-#globe.front.heights #front-key { opacity: 1; }
+#globe:not(.front) :is(#front-key, #front-drivers-key) { display: none; }
+#front-key, #front-drivers-key { pointer-events: none; white-space: nowrap; }
+.near-water { --c: #78e6d8; } .far-above { --c: #0e1326; } .far-above::before { outline: 1px solid rgb(255 255 255 / 0.5); }
+.ice-free { --c: #35b3c6; } .thaw { --c: #e3202f; } .water-up { --c: #2b7fe0; }
+#globe.front :is(#water-key, #front-key, #front-drivers-key) { opacity: 0; transition: opacity 0.25s 0.5s; }
+#globe.front[data-front="satellite"] #water-key, #globe.front[data-front="heights"] #front-key,
+#globe.front[data-front="drivers"] #front-drivers-key { opacity: 1; transition-delay: 0.75s; }
 #globe.exploring { position: fixed; inset: 0; z-index: 10; margin: 0; height: 100%; }
 #globe.exploring .globe-text, #globe.exploring::before { display: none; }
 .globe-tools { position: absolute; inset: 16px 16px auto; z-index: 3; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; pointer-events: none; }
@@ -108,6 +111,17 @@ dd small { font-size: 0.62em; font-weight: 500; color: var(--soft); letter-spaci
 #low .key { font-size: 14px; margin-top: 4px; } #low .note { margin-top: 6px; font-size: 12.5px; color: #aab6c0; } #low-people-note { color: #cbd5de; }
 #low:not([data-show="change"]) #low-change, #low:not([data-show="people"]) :is(#low-people, #low-people-note) { display: none; }
 #low-status { min-height: 1.5em; } /* so that the panel does not jump */
+#drivers { position: absolute; left: 50%; bottom: 40px; translate: -50%; z-index: 3; width: min(560px, calc(100% - 32px)); padding: 12px 18px; border-radius: 12px;
+  background: rgb(4 8 14 / 0.86); border: 1px solid rgb(255 255 255 / 0.22); font-size: 14px; }
+#drivers[hidden] { display: none; }
+#drivers ul { list-style: none; margin: 6px 0 0; padding: 0; }
+#drivers li { display: flex; align-items: center; justify-content: space-between; gap: 0 14px; padding: 2px 0; }
+#drivers label { display: flex; align-items: center; gap: 8px; white-space: nowrap; cursor: pointer; } #drivers input { margin: 0; accent-color: #fff; }
+.scale-key { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #cbd5de; }
+.scale-key i { width: 110px; height: 10px; border-radius: 3px; } .scale-key span:last-child { min-width: 62px; }
+#drivers .key { gap: 14px; white-space: nowrap; font-size: 12.5px; color: #cbd5de; } .soon { --c: var(--soon); } .later { --c: var(--later); }
+#drivers .note { margin-top: 4px; font-size: 12.5px; color: #aab6c0; }
+#drivers-status { min-height: 1.5em; } /* so that the panel does not jump */
 .status-line.busy::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px; border: 2px solid rgb(255 255 255 / 0.3); border-top-color: #fff; border-radius: 50%; vertical-align: -1px; animation: turn 0.9s linear infinite; }
 @keyframes turn { to { rotate: 1turn; } }
 .status-line button { font: inherit; padding: 1px 10px; border: 1px solid rgb(255 255 255 / 0.4); border-radius: 6px; background: none; color: #fff; cursor: pointer; } .status-line button[hidden] { display: none; }
@@ -174,7 +188,7 @@ dd small { font-size: 0.62em; font-weight: 500; color: var(--soft); letter-spaci
 .upload-promise strong { display: block; color: #7ee2a0; }
 .globe-tools > * { transition: opacity 0.4s, visibility 0.4s; }
 .uploading .globe-tools > :not(#leave) { opacity: 0; visibility: hidden; }
-.uploading .globe-key { right: 404px; } .uploading :is(#history, #low) { display: none; }
+.uploading .globe-key { right: 404px; } .uploading :is(#history, #low, #drivers) { display: none; }
 
 .promise { display: block; margin-top: 14px; padding-top: 18px; border-top: 1px solid var(--line); }
 .promise strong { display: block; margin-bottom: 6px; color: #14713a; }
@@ -264,6 +278,9 @@ footer summary { cursor: pointer; margin-bottom: 8px; }
   #globe.exploring #site { top: auto; bottom: 104px; max-height: 52%; padding: 14px 16px; }
   #site .button { margin-top: 8px; padding: 9px 14px; }
   .globe-key { bottom: 64px; } /* clear of the map credits */
+  /* Here those credits take four lines. */
+  #globe.front .globe-key { bottom: 112px; } #globe.front .globe-text { bottom: 160px; }
+  #front-drivers-key { gap: 14px; font-size: 13px; } #front-drivers-key strong { display: none; }
   .globe-text { bottom: max(13vh, 112px); right: 20px; }
   .globe-text p { margin: 10px 0 16px; }
   #bearings { top: 72px; bottom: auto; }
@@ -271,7 +288,8 @@ footer summary { cursor: pointer; margin-bottom: 8px; }
   #workbench-title:has(+ #workbench-status > #workbench-status-text:not(:empty)) { display: none; }
   #upload { inset: auto 0 0; width: 100%; max-height: 72%; }
   .uploading .globe-key { display: none; }
-  :is(.years, .low) #site, :is(.years, .low) .cross { display: none; } /* no room for both */
+  :is(.years, .low, .driving) :is(#site, .cross) { display: none; } /* no room for both */
+  #drivers { bottom: 76px; width: calc(100% - 16px); padding: 10px 12px; font-size: 13px; } #drivers .key { gap: 8px; } #drivers li { gap: 6px; } .scale-key i { width: 60px; } .scale-key span:last-child { min-width: 58px; }
   #low { bottom: 64px; width: calc(100% - 16px); padding: 10px 12px; } .low-choice button { padding: 5px 7px; font-size: 13px; }
   #history { bottom: 104px; width: calc(100% - 16px); padding: 10px 12px; } .history-steps { gap: 8px; } #history-first, #history-last { display: none; }
 }

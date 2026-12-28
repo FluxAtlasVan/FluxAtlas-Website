@@ -74,6 +74,7 @@
       <p id="globe-status" class="status-line"><span id="globe-status-text" role="status"></span> <button type="button" id="globe-again" hidden>Try again</button></p>
       <p class="key globe-key" id="water-key"><span class="spread">Water spread</span><span class="withdrew">Water withdrew</span></p>
       <p class="key globe-key" id="front-key"><strong>Height above water</strong><span class="near-water">Low</span><span class="far-above">High</span></p>
+      <p class="key globe-key" id="front-drivers-key"><strong>What drives erosion</strong><span class="ice-free">Less sea ice</span><span class="thaw">Permafrost loss</span><span class="water-up">Rising water</span></p>
       <div class="globe-tools" hidden>
         <button class="button light" type="button" id="leave">← Back to the page</button>
         <div class="places" role="group" aria-label="Examples">
@@ -88,6 +89,7 @@
           <button type="button" data-base="satellite" aria-pressed="true">Satellite</button>
           <button type="button" data-base="relief" aria-pressed="false">Relief</button>
           <button type="button" data-base="low" aria-pressed="false">Height above water</button>
+          <button type="button" data-base="drivers" aria-pressed="false">What drives erosion</button>
           <button type="button" data-base="years" aria-pressed="false">Through the years</button>
         </div>
         <div class="find">
@@ -115,6 +117,23 @@
         <p id="low-status" class="status-line"><span id="low-status-text" role="status"></span> <button type="button" id="low-again" hidden>Try again</button></p>
         <p class="note"><strong>Not a flood map.</strong> It leaves out dikes, rain, tides and storm surge. The nearest water can be a
           small ditch, and heights include trees and roofs.</p>
+      </div>
+      <div id="drivers" hidden>
+        <strong>What drives erosion</strong>
+        <ul>
+          <li><label><input type="checkbox" data-driver="ice" checked> Longer ice-free season</label>
+            <span class="scale-key"><span>0</span><i id="drivers-ice"></i><span>120+ days</span></span></li>
+          <li><label><input type="checkbox" data-driver="frost" checked> Too warm for permafrost by</label>
+            <span class="key"><span class="soon">2041–60</span><span class="later">2061–80</span></span></li>
+          <li><label><input type="checkbox" data-driver="coast" checked> Sea level rise by 2070</label>
+            <span class="scale-key"><span>10</span><i id="drivers-coast"></i><span>60+ cm</span></span></li>
+          <li><label><input type="checkbox" data-driver="flood" checked> Depth of a 50-year flood</label>
+            <span class="scale-key"><span>0</span><i id="drivers-flood"></i><span>6+ m</span></span></li>
+        </ul>
+        <p id="drivers-status" class="status-line"><span id="drivers-status-text" role="status"></span> <button type="button" id="drivers-again" hidden>Try again</button></p>
+        <p class="note"><strong>Pressures, not a risk score.</strong> It does not know rock from sand. Ice is measured: 2009–2023 against
+          1979–1993. Permafrost and sea level are projections with very high emissions. A 50-year flood has a 1 in 50 chance each
+          year; dikes and sea walls are left out.</p>
       </div>
       <div id="history" class="empty" hidden>
         <p role="status"><strong id="history-title"></strong> <span id="history-about"></span></p>
@@ -293,6 +312,11 @@
       (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), grouped by height. Coastline:
       © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors. Hill shading:
       <a href="https://mapterhorn.com/attribution">Mapterhorn</a>.</p>
+    <p>What drives erosion, redrawn from: sea ice, contains modified Copernicus Climate Change Service information (ERA5, 1979 to 2023).
+      Permafrost, Karjalainen and others (2018), <a href="https://doi.org/10.1594/PANGAEA.893881">PANGAEA</a>
+      (<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>). Sea level, IPCC AR6 projections by Garner, Hermans, Kopp
+      and others (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). River floods, European Commission, Joint Research
+      Centre, Copernicus GloFAS flood hazard maps 2.1.2. Coastal floods, Deltares, from Microsoft Planetary Computer. Coastline, Natural Earth.</p>
     <p>Mackenzie Delta: Landsat 5, 8 and 9 pictures courtesy of the U.S. Geological Survey, from Microsoft Planetary Computer.</p>
     </details>
   </footer>

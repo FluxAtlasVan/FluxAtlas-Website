@@ -3,6 +3,7 @@ import * as maplibregl from "./maplibre/maplibre-gl.mjs";
 import { providersAt, searchTerrain } from "../plugins/fluxatlas/providers.js";
 import { RELIEF, SATELLITE, WATER, depth, depthTile, landColours, reliefTile } from "../plugins/fluxatlas/surroundings.js";
 import { addBearings } from "./bearings.js";
+import { DRIVER_LAYERS, STRENGTH, erosionDrivers } from "./drivers.js";
 import { FADE_MS, fader } from "./fade.js";
 import { frontFade } from "./front-fade.js";
 import { lowGround } from "./low-ground.js";
@@ -34,6 +35,7 @@ const LAND = landColours([[0, "#39443c"], [200, "#4b5142"], [800, "#6a614d"], [2
 const LAYER_NAMES = { earth: "satellite picture", close: "satellite picture", depth: "sea floor", relief: "relief", water: "water change",
   example: "example", montt: "height change", "delta-before": "pictures of the island", "delta-after": "pictures of the island" };
 const WATER_OPACITY = ["interpolate", ["linear"], ["zoom"], 12, 1, 15, 0.75]; // clearer up close
+const DARK = 0.2; // the Earth under "What drives erosion", or bright ice would look like part of the map
 const SITE_ZOOM = 12; // closer than this, a visitor is looking at a site
 
 export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpen }) {
@@ -183,11 +185,26 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
   const shores = shorelines(map, maplibregl.addProtocol);
   const past = pictureHistory(map, "depth", (year) => shores.picture(year));
   const low = lowGround(map, maplibregl.addProtocol, "water", () => showBase());
-  const front = frontFade(map, globe, low, { water: { "raster-opacity": WATER_OPACITY }, earth: { "raster-brightness-max": 0.85 } },
-    () => visible && !document.hidden && !workbenchOpen());
+  const drivers = erosionDrivers(map, maplibregl.addProtocol, "water");
+  // What the turning globe goes round. Each names everything that any of them changes.
+  const picture = (water, brightness, heights, driving) => ({ water: { "raster-opacity": water }, earth: { "raster-brightness-max": brightness },
+    "low-height": { "raster-opacity": heights },
+    ...Object.fromEntries(DRIVER_LAYERS.map((id) => [id, driving ? STRENGTH[id] : { [Object.keys(STRENGTH[id])[0]]: 0 }])) });
+  const front = frontFade(map, globe, [
+    { name: "satellite", paint: picture(WATER_OPACITY, 0.85, 0, false) },
+    { name: "heights", paint: picture(0, 0.45, 1, false), ready: low.ready },
+    { name: "drivers", paint: picture(0, DARK, 0, true), ready: drivers.ready },
+  ], () => visible && !document.hidden && !workbenchOpen(), (on) => {
+    low.wait(on);
+    drivers.wait(on);
+    if (on) return;
+    // At full strength again, for when the visitor chooses them.
+    map.setPaintProperty("low-height", "raster-opacity", 1);
+    for (const id of DRIVER_LAYERS) for (const [property, value] of Object.entries(STRENGTH[id])) map.setPaintProperty(id, property, value);
+  });
   if (!still) map.once("style.load", () => { if (!exploring) front.set(true); });
   let base = "satellite";
-  const ownPictures = () => base === "years" || base === "low"; // these leave no room for a stop
+  const ownPictures = () => base === "years" || base === "low" || base === "drivers"; // these leave no room for a stop
   function showBase() {
     if (stop && ownPictures()) base = "satellite"; // a stop has its own pictures
     const years = base === "years";
@@ -197,16 +214,20 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
     const heights = base === "low";
     low.set(heights);
     globe.classList.toggle("low", heights);
+    const driving = base === "drivers";
+    drivers.set(driving);
+    globe.classList.toggle("driving", driving);
     // The colours for water, and the example, would hide the pictures.
-    map.setLayoutProperty("water", "visibility", stop || years || (heights && !low.showsChange) ? "none" : "visible");
-    map.setLayoutProperty("example", "visibility", years || heights ? "none" : "visible");
-    $("#water-key").hidden = Boolean(stop) || years || heights;
+    map.setLayoutProperty("water", "visibility", stop || years || driving || (heights && !low.showsChange) ? "none" : "visible");
+    map.setLayoutProperty("example", "visibility", years || heights || driving ? "none" : "visible");
+    $("#water-key").hidden = Boolean(stop) || years || heights || driving;
     if (ownPictures()) say("");
     const relief = base === "relief";
     for (const id of ["depth", "relief", "shade"]) map.setLayoutProperty(id, "visibility", relief ? "visible" : "none");
     // The close-up satellite picture is blank at the glacier, because of cloud, so the map fades to dark.
     map.setLayoutProperty("close", "visibility", relief || heights || stop === "montt" ? "none" : "visible");
-    map.setPaintProperty("earth", "raster-brightness-max", heights ? 0.45 : 0.85);
+    map.setPaintProperty("earth", "raster-brightness-max", driving ? DARK : heights ? 0.45 : 0.85);
+    map.setPaintProperty("close", "raster-brightness-max", driving ? 0.4 : 0.8);
     map.setPaintProperty("earth", "raster-opacity", stop === "montt" ? ["interpolate", ["linear"], ["zoom"], 7, 1, 9, 0] : 1);
     for (const button of document.querySelectorAll("[data-base]")) button.setAttribute("aria-pressed", button.dataset.base === base);
   }
@@ -219,7 +240,7 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
     });
   }
 
-  // Says what is loading and what failed. "Height above water" and "Through the years" have their own lines for this.
+  // Says what is loading and what failed. The maps with a panel of their own have a line for this there.
   const say = statusLine($("#globe-status"), $("#globe-status-text"), $("#globe-again"));
   const watch = watchMap(map, () => (ownPictures() ? {} : Object.fromEntries(Object.entries(LAYER_NAMES)
     .filter(([id]) => map.getLayer(id) && map.getLayoutProperty(id, "visibility") !== "none"))), ({ loading, failed }) => {
