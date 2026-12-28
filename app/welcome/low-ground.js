@@ -9,7 +9,10 @@ const BAKED = "/globe-tiles";
 const HEIGHTS = "https://glo-30-hand.s3.us-west-2.amazonaws.com/v1/2021/Copernicus_DSM_COG_10_";
 const PEOPLE = "https://jrc-ghsl.s3.amazonaws.com/ghs-pop/r2023a/4326/3asec/2020/GHS_POP_E2020_GLOBE_R2023A_4326_3ss_V1_0.tif";
 const OFTEN_WATER = "https://storage.googleapis.com/global-surface-water/tiles2021/occurrence";
-const LIVE = 9; // the zoom from which the public files are read. One step before it, the made tiles are enlarged
+// Most phones and Macs have two or more dots per pixel of the page. They get tiles of the next zoom, drawn at half the size.
+const FINER = globalThis.devicePixelRatio > 1 ? 1 : 0;
+const FROM = 8; // the zoom of the map from which the public files are read. Before it, the made tiles are enlarged
+const LIVE = FROM + 1 + FINER; // the same as a zoom of tiles
 const DETAIL = 0.6; // source cells per map pixel, at least. More would look a little sharper and cost four times the data
 
 // Lower edge of each height class, in metres. The same list is in scripts/make_globe_tiles.py.
@@ -174,6 +177,13 @@ async function livePeople(z, places, steps, people) {
   });
 }
 
+// How many pixels wide a cell is in the version of a file that sample() picks. Each version has cells twice as wide as the last.
+export function drawnCell(metres, z, latitude) {
+  let cell = cellPixels(metres, z, 0);
+  while (2 * cell <= 1 / DETAIL) cell *= 2;
+  return cell / Math.cos((latitude * Math.PI) / 180);
+}
+
 const waters = keeper(150);
 const oftenWater = (z, x, y) => waters(`${z}/${x}/${y}`, async () => {
   const response = await fetch(`${OFTEN_WATER}/${z}/${x}/${y}.png`);
@@ -187,9 +197,11 @@ export async function lowTile({ url }) {
   const live = z >= LIVE;
   const { last } = await openIndex();
   const latitude = pixelPlaces(z, x, y).lat[SIZE / 2];
-  const width = Math.max(2, live ? 1.4 * cellPixels(30, z, latitude) : 2 ** (z - last)); // see drawnAs() in water.js
-  const crowdWidth = Math.max(width, live ? cellPixels(90, z, latitude) : 0);
-  const margin = marginFor(choice === "people" ? crowdWidth : width);
+  // Averaged over exactly one cell, and not at all where cells are no wider than a pixel. Any wider looks out of focus.
+  const width = live ? drawnCell(30.9, z, latitude) : 2 ** (z - last);
+  const crowdWidth = live ? Math.max(width, drawnCell(92.8, z, latitude)) : width;
+  const wetWidth = Math.max(1.5, cellPixels(30, z, latitude)); // water is either there or not, so its edge needs a little more
+  const margin = marginFor(Math.max(choice === "people" ? crowdWidth : width, wetWidth));
   const side = SIZE + 2 * margin;
   const places = pixelPlaces(z, x, y, margin);
   const steps = new Float32Array(side * side).fill(NO_DATA);
@@ -207,10 +219,10 @@ export async function lowTile({ url }) {
     else steps[i] = 0;
   }
   if (!cover.includes(1)) return { data: await emptyPicture() };
-  const middle = (field, cell) => crop(smooth(field, side, cell), side);
+  const middle = (field, cell) => crop(cell > 1 ? smooth(field, side, cell) : field, side);
   const [height, known] = [middle(steps, width), middle(cover, width)];
   for (let i = 0; i < height.length; i++) if (known[i] > 0) height[i] /= known[i]; // places without data do not count
-  return { data: await asPicture(paint(choice, { steps: height, cover: known, wet: middle(wet, Math.max(1.5, 1.4 * cellPixels(30, z, latitude))),
+  return { data: await asPicture(paint(choice, { steps: height, cover: known, wet: middle(wet, wetWidth),
     people: people && people.map((band) => middle(band, crowdWidth)) })) };
 }
 
@@ -231,7 +243,7 @@ export function lowGround(map, addProtocol, below, changed) {
   const say = statusLine(status, words, again);
   // Close in only: from far away the middle of the map says little about the rest.
   async function withoutData() {
-    if (map.getZoom() < LIVE - 1 || !map.isSourceLoaded("low-coast")) return false;
+    if (map.getZoom() < FROM || !map.isSourceLoaded("low-coast")) return false;
     const { lng, lat } = map.getCenter().wrap();
     const { files: known } = await openIndex();
     if (has(known, (Math.floor(lat) + 90) * 360 + Math.floor(lng) + 180)) return false;
@@ -253,7 +265,7 @@ export function lowGround(map, addProtocol, below, changed) {
   function addLayers() {
     const attribution = "Height above water: ASF, from Copernicus WorldDEM-30";
     for (const name of CHOICES) {
-      map.addSource(`low-${name}`, { type: "raster", tileSize: SIZE, maxzoom: 13, tiles: [`low://${name}/{z}/{x}/{y}`],
+      map.addSource(`low-${name}`, { type: "raster", tileSize: SIZE >> FINER, maxzoom: 13 + FINER, tiles: [`low://${name}/{z}/{x}/{y}`],
         attribution: name === "people" ? `${attribution}. People: GHS-POP, EC JRC` : attribution });
       map.addLayer({ id: `low-${name}`, type: "raster", source: `low-${name}`, layout: { visibility: "none" },
         paint: { "raster-fade-duration": 250 } }, below);
@@ -261,7 +273,7 @@ export function lowGround(map, addProtocol, below, changed) {
     map.addSource("low-coast", { type: "vector", url: "https://tiles.openfreemap.org/planet" });
     map.addSource("low-relief", LIDAR);
     // The public files do not say where the sea is. OpenStreetMap does.
-    map.addLayer({ id: "low-sea", type: "fill", source: "low-coast", "source-layer": "water", minzoom: LIVE - 1,
+    map.addLayer({ id: "low-sea", type: "fill", source: "low-coast", "source-layer": "water", minzoom: FROM,
       filter: ["==", ["get", "class"], "ocean"], paint: { "fill-color": "#050e1c" } }, below);
     map.addLayer({ id: "low-shade", type: "hillshade", source: "low-relief", minzoom: 6, paint: {
       "hillshade-exaggeration": ["interpolate", ["linear"], ["zoom"], 6, 0, 9, 0.3], // so that hills do not appear all at once

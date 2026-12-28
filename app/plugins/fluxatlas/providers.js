@@ -233,6 +233,7 @@ export async function withNeighbours(source, [longitude, latitude]) {
 // -------------------------------------------------------------------------------------------
 
 // where is the outline to check. dated means that many places have surveys of several years. credit is what the licence asks us to show.
+// notForScans: its heights can sit up to half a metre to the side, which no check of a scan can see. See docs/two-surveys.md.
 export const PROVIDERS = [
   { name: "Natural Resources Canada", place: "Canada", where: "canada", dated: true, heights: "CGVD2013", search: searchCanada,
     credit: "Contains information licensed under the Open Government Licence – Canada" },
@@ -243,7 +244,8 @@ export const PROVIDERS = [
   { name: "PDOK", place: "the Netherlands", where: "netherlands", heights: "NAP",
     search: layers([coverage(NETHERLANDS, "dtm_05m"), HALF, GROUND], [coverage(NETHERLANDS, "dsm_05m"), HALF, SURFACE]),
     credit: "Actueel Hoogtebestand Nederland (AHN), public domain" },
-  { name: "AHN", place: "the Netherlands", where: "netherlands", dated: true, heights: "NAP", search: (bounds) => searchNlLidar(middle(bounds), GROUND),
+  { name: "AHN", place: "the Netherlands", where: "netherlands", dated: true, notForScans: true, heights: "NAP",
+    search: (bounds) => searchNlLidar(middle(bounds), GROUND),
     credit: "Actueel Hoogtebestand Nederland (AHN), CC BY 4.0, served by Ellipsis Drive" },
   { name: "Digitaal Vlaanderen", place: "Flanders", where: "flanders", heights: "TAW",
     search: layers(...[["DHMVII_DTM_1m", GROUND], ["DHMVII_DSM_1m", SURFACE]].map(([name, meaning]) =>
@@ -273,9 +275,9 @@ export const PROVIDERS = [
 export const providersAt = (point) => PROVIDERS.filter(({ where }) => inside(OUTLINES[where], point));
 
 // Returns every source found, newest first, and the providers that could not be reached. Only providers
-// that cover the place are contacted.
-export async function searchTerrain(bounds) {
-  const near = providersAt(middle(bounds));
+// that cover the place are contacted. forScan leaves out those that are only good enough to compare two surveys.
+export async function searchTerrain(bounds, { forScan = false } = {}) {
+  const near = providersAt(middle(bounds)).filter(({ notForScans }) => !(forScan && notForScans));
   const countries = new Set(near.map(({ place }) => place)).size;
   const answers = await Promise.allSettled(near.map(({ name, search }) => search(bounds, name)));
   const sources = answers.flatMap(({ value = [] }, i) => value.map((source) => ({

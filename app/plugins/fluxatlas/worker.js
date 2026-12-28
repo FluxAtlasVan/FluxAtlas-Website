@@ -183,7 +183,7 @@ const commands = {
     const place = [(west + east) / 2, (south + north) / 2];
     const area = call("scan_area");
     const [found, coast] = await Promise.all([
-      searchTerrain([west, south, east, north]),
+      searchTerrain([west, south, east, north], { forScan: true }),
       searchUsCoast(place, (epsg) => call("survey_window", epsg, area), spotIn(place), GROUND),
     ]);
     // Several surveys may reach into one file's square in the US, New Zealand and Scotland, and many files are empty at the scan. Leave

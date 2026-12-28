@@ -78,7 +78,7 @@ dd small { font-size: 0.62em; font-weight: 500; color: var(--soft); letter-spaci
 /* The keys of the turning globe swap halfway through its fade, one after the other, so that they never overlap. See front-fade.js. */
 #globe:not(.front) :is(#front-key, #front-drivers-key), #globe.exploring .globe-key { display: none; }
 .near-water { --c: #78e6d8; } .far-above { --c: #0e1326; } .far-above::before { outline: 1px solid rgb(255 255 255 / 0.5); }
-.ice-free { --c: #35b3c6; } .thaw { --c: #e3202f; } .water-up { --c: #2b7fe0; }
+.ice-free { --c: #35b3c6; } .water-up { --c: #2b7fe0; }
 #globe.front .globe-key { opacity: 0; transition: opacity calc(var(--fade) * 0.2) calc(var(--fade) * 0.3); }
 #globe.front[data-front="satellite"] #front-water-key, #globe.front[data-front="heights"] #front-key,
 #globe.front[data-front="drivers"] #front-drivers-key { opacity: 1; transition-delay: calc(var(--fade) * 0.5); }

@@ -3,7 +3,7 @@ import * as maplibregl from "./maplibre/maplibre-gl.mjs";
 import { providersAt, searchTerrain } from "../plugins/fluxatlas/providers.js";
 import { RELIEF, SATELLITE, WATER, depth, depthTile, landColours, reliefTile } from "../plugins/fluxatlas/surroundings.js";
 import { addBearings } from "./bearings.js";
-import { DRIVER_LAYERS, STRENGTH, TOO_CLOSE, erosionDrivers } from "./drivers.js";
+import { FRONT_LAYERS, TOO_CLOSE, erosionDrivers } from "./drivers.js";
 import { FADE_MS, fader } from "./fade.js";
 import { briefCredits, globeDock } from "./globe-dock.js";
 import { frontFade } from "./front-fade.js";
@@ -34,6 +34,7 @@ const HEIGHTS = {
 const DELTA = { center: [-135.45, 69.617], zoom: 10.6 };
 // Muted, so that the water colours stand out.
 const LAND = landColours([[0, "#39443c"], [200, "#4b5142"], [800, "#6a614d"], [2000, "#857a6a"], [4000, "#b5b0a8"], [6000, "#dddcda"]]);
+const DARK_LAND = landColours([[0, "#1f2521"], [200, "#292c24"], [800, "#3a352a"], [2000, "#49433a"], [4000, "#63605c"], [6000, "#797978"]]); // under the maps on top
 // What the status line calls each layer. Their sources have the same names.
 const LAYER_NAMES = { earth: "satellite picture", close: "satellite picture", depth: "sea floor", relief: "relief", water: "water change",
   example: "example", montt: "height change", "delta-before": "pictures of the island", "delta-after": "pictures of the island" };
@@ -239,7 +240,7 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
   // depend on the zoom are all 1 this far out, and come back when it stops.
   const picture = (water, brightness, heights, driving) => ({ water: { "raster-opacity": water }, earth: { "raster-brightness-max": brightness },
     "low-height": { "raster-opacity": heights },
-    ...Object.fromEntries(DRIVER_LAYERS.map((id) => [id, { [Object.keys(STRENGTH[id])[0]]: driving ? 1 : 0 }])) });
+    ...Object.fromEntries(FRONT_LAYERS.map((id) => [id, { "raster-opacity": driving ? 1 : 0 }])) });
   const front = frontFade(map, globe, [
     { name: "satellite", paint: picture(1, 0.85, 0, false) },
     { name: "heights", paint: picture(0, 0.45, 1, false), ready: low.ready },
@@ -251,7 +252,7 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
     // At full strength again, for when the visitor chooses them.
     map.setPaintProperty("water", "raster-opacity", WATER_OPACITY);
     map.setPaintProperty("low-height", "raster-opacity", 1);
-    for (const id of DRIVER_LAYERS) for (const [property, value] of Object.entries(STRENGTH[id])) map.setPaintProperty(id, property, value);
+    for (const id of FRONT_LAYERS) map.setPaintProperty(id, "raster-opacity", 1);
   });
   if (!still) map.once("style.load", () => { if (!exploring) front.set(true); });
   let base = "satellite";
@@ -279,9 +280,13 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
     for (const id of ["depth", "relief", "shade"]) map.setLayoutProperty(id, "visibility", relief ? "visible" : "none");
     // The close-up satellite picture is blank at the glacier, because of cloud, so the map fades to dark.
     map.setLayoutProperty("close", "visibility", relief || heights || stop === "montt" ? "none" : "visible");
-    map.setPaintProperty("earth", "raster-brightness-max", driving ? DARK : heights ? 0.45 : 0.85);
+    // Darker under the maps on top too. Their thin lines and small spots are hard to see on a bright picture.
+    const under = top.shown.length > 0;
+    map.setPaintProperty("earth", "raster-brightness-max", driving ? DARK : heights || under ? 0.45 : 0.85);
+    map.setPaintProperty("depth", "raster-brightness-max", under ? 0.4 : 0.7);
+    map.setPaintProperty("relief", "color-relief-color", under ? DARK_LAND : LAND);
     // Dark under the drivers, until those are too coarse to show and the picture is all there is.
-    map.setPaintProperty("close", "raster-brightness-max", driving ? ["interpolate", ["linear"], ["zoom"], TOO_CLOSE - 1, 0.4, TOO_CLOSE, 0.8] : 0.8);
+    map.setPaintProperty("close", "raster-brightness-max", driving ? ["interpolate", ["linear"], ["zoom"], TOO_CLOSE - 1, 0.4, TOO_CLOSE, 0.8] : under ? ["interpolate", ["linear"], ["zoom"], TOO_CLOSE - 1, 0.45, TOO_CLOSE, 0.8] : 0.8);
     map.setPaintProperty("earth", "raster-opacity", stop === "montt" ? ["interpolate", ["linear"], ["zoom"], 7, 1, 9, 0] : 1);
     for (const button of document.querySelectorAll("[data-base]")) button.setAttribute("aria-pressed", !stop && button.dataset.base === base);
     if (exploring) address.update();

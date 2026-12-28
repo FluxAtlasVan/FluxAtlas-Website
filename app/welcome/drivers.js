@@ -50,15 +50,14 @@ export async function madeTile(folder, url, last) {
 const LAST = { ice: 5, frost: 6, flood: 8 }; // the closest zoom that was made
 export const driverTile = ({ url }) => madeTile(MADE, url, LAST[url.split("/")[2]]);
 
-export const DRIVER_LAYERS = [...PICTURES, "coast"].map((name) => `driver-${name}`);
-// The strength of each layer. The turning globe fades them in and out, see front-fade.js.
-export const STRENGTH = Object.fromEntries(DRIVER_LAYERS.map((id) => [id, id === "driver-coast"
-  ? { "line-opacity": ["interpolate", ["linear"], ["zoom"], COAST_GONE - 2, 1, COAST_GONE, 0] } : { "raster-opacity": 1 }]));
+// What the turning globe shows. A visitor finds the same two ticked in welcome.html (Isaac's decision, December 28, 2026).
+const FRONT = ["flood", "ice"];
+export const FRONT_LAYERS = FRONT.map((name) => `driver-${name}`);
 
 // below is the layer that these go under.
 export function erosionDrivers(map, addProtocol, below) {
   const panel = document.querySelector("#drivers");
-  const chosen = new Set(Object.keys(NAMES));
+  const chosen = new Set([...panel.querySelectorAll("[data-driver]:checked")].map(({ dataset }) => dataset.driver));
   let on = false;
   let waiting = false; // they load, but front-fade.js decides whether they are seen
   addProtocol("driver", driverTile);
@@ -86,19 +85,20 @@ export function erosionDrivers(map, addProtocol, below) {
     for (const name of PICTURES) {
       map.addSource(`driver-${name}`, { type: "raster", tileSize: 256, maxzoom: LAST[name] + ENLARGED, tiles: [`driver://${name}/{z}/{x}/{y}`], attribution: credit[name] });
       map.addLayer({ id: `driver-${name}`, type: "raster", source: `driver-${name}`, maxzoom: TOO_CLOSE,
-        paint: { "raster-fade-duration": 250, ...STRENGTH[`driver-${name}`] } }, below);
+        paint: { "raster-fade-duration": 250 } }, below);
     }
     map.addSource("driver-coast", { type: "geojson", data: `${MADE}/coast.json`, attribution: credit.coast });
     map.addLayer({ id: "driver-coast", type: "line", source: "driver-coast", maxzoom: COAST_GONE, layout: { "line-join": "round", "line-cap": "round" }, paint: {
       "line-color": ["interpolate", ["linear"], ["get", "cm"], ...WATER.flatMap((colour, i) => [10 + 50 * i / (WATER.length - 1), colour])],
-      "line-width": ["interpolate", ["linear"], ["zoom"], 1, 1.2, 6, 3], ...STRENGTH["driver-coast"] } }, below);
+      "line-width": ["interpolate", ["linear"], ["zoom"], 1, 1.2, 6, 3],
+      "line-opacity": ["interpolate", ["linear"], ["zoom"], COAST_GONE - 2, 1, COAST_GONE, 0] } }, below);
   }
 
   function show() {
     if ((on || waiting) && !map.getSource("driver-ice")) addLayers();
     if (!map.getSource("driver-ice")) return;
     for (const name of Object.keys(NAMES)) {
-      map.setLayoutProperty(`driver-${name}`, "visibility", waiting || (on && chosen.has(name)) ? "visible" : "none");
+      map.setLayoutProperty(`driver-${name}`, "visibility", (waiting ? FRONT.includes(name) : on && chosen.has(name)) ? "visible" : "none");
     }
   }
   const across = (colours) => `linear-gradient(90deg, ${colours.join(", ")})`;
@@ -124,6 +124,6 @@ export function erosionDrivers(map, addProtocol, below) {
       show();
     },
     wait(value) { waiting = value; show(); },
-    ready: () => DRIVER_LAYERS.every((id) => map.isSourceLoaded(id) && !watch.failed(id)),
+    ready: () => FRONT_LAYERS.every((id) => map.isSourceLoaded(id) && !watch.failed(id)),
   };
 }
