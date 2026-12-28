@@ -316,7 +316,7 @@ export function lowGround(map, addProtocol, below, changed) {
     },
     wait(value) { waiting = value; show(); },
     ready: () => map.isSourceLoaded("low-height") && !watch.failed("low-height"),
-    heightOnly: () => choose("height"),
+    choose, // one of CHOICES
     get showsMore() { return on && choice !== "height"; }, // something in warm colours over the height
     get showsChange() { return on && choice === "change"; },
   };

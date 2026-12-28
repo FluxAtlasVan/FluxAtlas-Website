@@ -156,6 +156,7 @@ dd small { font-size: 0.62em; font-weight: 500; color: var(--soft); letter-spaci
 #on-top .scale-key { margin-top: 2px; } #on-top .scale-key i { flex: 1; }
 #history p { color: #cbd5de; } #history strong { margin-right: 6px; font-size: 18px; color: #fff; font-variant-numeric: tabular-nums; }
 #history.empty :is(.history-steps, #history-title), #history:not(.empty) #history-example, #history:has(#history-again:not([hidden])) #history-example { display: none; }
+#globe.driving :is(#water-key, #water-note) { order: 1; } /* after the key of the map below it */
 #dock #history-example { margin-top: 8px; padding: 6px 12px; }
 .history-steps { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; white-space: nowrap; }
 #dock .history-steps input { flex: 1; min-width: 60px; height: 32px; } #dock .history-steps button { min-width: 54px; padding: 5px 8px; }

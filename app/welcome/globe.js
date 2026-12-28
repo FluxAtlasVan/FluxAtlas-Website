@@ -116,13 +116,13 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
   const dock = globeDock();
 
   // Back and Forward open and close the globe too. They have changed the address already.
-  const address = globeAddress(() => ({ map: stop ?? base, top: top.shown, center: map.getCenter().wrap().toArray(), zoom: map.getZoom() }),
+  const address = globeAddress(() => ({ map: stop ?? base, top: [...top.shown, ...waterName()], center: map.getCenter().wrap().toArray(), zoom: map.getZoom() }),
     (hash) => {
       const found = arrival(hash);
       if (!workbenchOpen() && Boolean(found) !== exploring) explore(Boolean(found), found);
     });
   const arrival = (hash) => fromHash(hash, [...document.querySelectorAll("[data-base]")].map(({ dataset }) => dataset.base).concat("montt", "delta"),
-    [...document.querySelectorAll("[data-top]")].map(({ dataset }) => dataset.top));
+    [...document.querySelectorAll("[data-top]")].map(({ dataset }) => dataset.top).concat("water", "nowater"));
 
   // found is what the address asks for, when the globe is opened or closed by the address.
   function explore(on, found) {
@@ -143,7 +143,10 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
       if (found) {
         if (found.map === "delta" || found.map === "montt") showStop(found.map);
         else base = found.map;
-        top.choose(found.top);
+        top.choose(found.top.filter((name) => !/water$/.test(name)));
+        if (base === "low") { if (found.top.includes("water")) low.choose("change"); }
+        else if (base === "drivers") wet.drivers = found.top.includes("water");
+        else if (!stop && base !== "years") wet.satellite = !found.top.includes("nowater");
         if (found.center) map.jumpTo({ center: found.center, zoom: found.zoom });
       }
       showBase();
@@ -217,6 +220,7 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
       dock.close();
       if (ownPictures() && base !== "years") base = "satellite"; // these two are about where water moved
       top.dropGrowth(); // it would hide them
+      wet.satellite = true;
       showStop(null);
       showBase();
       go(PLACES[button.dataset.place]);
@@ -256,6 +260,22 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
   });
   if (!still) map.once("style.load", () => { if (!exploring) front.set(true); });
   let base = "satellite";
+  // Whether water change lies on top. Relief goes with satellite. "Height above water" has its own choice, in low-ground.js,
+  // because its colours are muted for it. The turning globe always shows it.
+  const wet = { satellite: true, drivers: false };
+  const wetHere = () => (base === "low" ? low.showsChange : !exploring || wet[base === "drivers" ? "drivers" : "satellite"]);
+  // For the address, only what is not as it starts.
+  const waterName = () => (stop || base === "years" ? [] : base === "low" || base === "drivers" ? (wetHere() ? ["water"] : []) : wetHere() ? [] : ["nowater"]);
+  $("#water-top").addEventListener("click", ({ currentTarget }) => {
+    const on = currentTarget.getAttribute("aria-pressed") !== "true";
+    if (on) top.dropGrowth(); // the same colours
+    if (base === "years") base = "satellite";
+    if (base === "low") low.choose(on ? "change" : "height");
+    else wet[base === "drivers" ? "drivers" : "satellite"] = on;
+    if (stop) showStop(null); // showBase comes with it
+    else showBase();
+    refresh();
+  });
   const ownPictures = () => base === "years" || base === "low" || base === "drivers"; // these leave no room for a stop
   function showBase() {
     if (stop && ownPictures()) base = "satellite"; // a stop has its own pictures
@@ -267,14 +287,16 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
     low.set(heights);
     globe.classList.toggle("low", heights);
     const driving = base === "drivers";
-    drivers.set(driving);
     top.allow(exploring && !stop && !years);
-    if (top.growing && low.showsMore) low.heightOnly();
+    if (top.growing && low.showsMore) low.choose("height");
+    const water = !stop && !years && !top.growing && wetHere();
+    $("#water-top").setAttribute("aria-pressed", water);
+    drivers.set(driving, water);
     globe.classList.toggle("driving", driving);
     // The colours for water, and the example, would hide the pictures.
-    map.setLayoutProperty("water", "visibility", stop || years || driving || top.growing || (heights && !low.showsChange) ? "none" : "visible");
+    map.setLayoutProperty("water", "visibility", water ? "visible" : "none");
     map.setLayoutProperty("example", "visibility", years || heights || driving ? "none" : "visible");
-    $("#water-key").hidden = $("#water-note").hidden = Boolean(stop) || years || heights || driving || top.growing;
+    $("#water-key").hidden = $("#water-note").hidden = !water || heights; // that map has its own key
     if (ownPictures()) say("");
     const relief = base === "relief";
     for (const id of ["depth", "relief", "shade"]) map.setLayoutProperty(id, "visibility", relief ? "visible" : "none");
@@ -290,7 +312,7 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
     map.setPaintProperty("earth", "raster-opacity", stop === "montt" ? ["interpolate", ["linear"], ["zoom"], 7, 1, 9, 0] : 1);
     for (const button of document.querySelectorAll("[data-base]")) button.setAttribute("aria-pressed", !stop && button.dataset.base === base);
     if (exploring) address.update();
-    dock.name(stop ?? base, top.growing && (base === "satellite" || base === "relief"));
+    dock.name(stop ?? base, water ? "on" : top.growing && wetHere() ? "under" : "off");
   }
   for (const button of document.querySelectorAll("[data-base]")) {
     button.addEventListener("click", () => {

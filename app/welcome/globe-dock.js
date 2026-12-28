@@ -10,6 +10,8 @@ const NAMES = {
   montt: ["Jorge Montt Glacier", "Height change, 2000 to 2010–2015"],
   delta: ["Mackenzie Delta", "Shore change, 1986 to 2026"],
 };
+// Where water change shows unless a visitor switches it off, and what the map is without it.
+const DRY = { satellite: "Pictures from space", relief: "Land and sea floor" };
 const CREDITS_MS = 5000; // how long the map's credits stay open. After that they are behind their own i
 
 const $ = (selector) => document.querySelector(selector);
@@ -48,13 +50,13 @@ export function globeDock() {
 
   return {
     close: () => set(false),
-    // key is one of NAMES. dry: growth hides the water change on this map.
-    name(key, dry) {
+    // key is one of NAMES. water is "on", "off", or "under" when growth hides it.
+    name(key, water) {
       const [name, about] = NAMES[key];
       if ($("#dock-name").textContent !== name) { show(false); fold(false); } // another map has other notes, and a key to be seen once
       notes.hidden = key === "montt" || key === "delta"; // these have a card of their own
       $("#dock-name").textContent = name;
-      $("#dock-about").textContent = dry ? "Water change off while growth shows" : about;
+      $("#dock-about").textContent = water === "on" || !DRY[key] ? about : water === "under" ? "Water change off while growth shows" : DRY[key];
     },
   };
 }

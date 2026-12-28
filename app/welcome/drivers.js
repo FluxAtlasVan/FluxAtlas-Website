@@ -59,12 +59,13 @@ export function erosionDrivers(map, addProtocol, below) {
   const panel = document.querySelector("#drivers");
   const chosen = new Set([...panel.querySelectorAll("[data-driver]:checked")].map(({ dataset }) => dataset.driver));
   let on = false;
+  let wet = false; // whether water change lies on top, so that its loading is told too
   let waiting = false; // they load, but front-fade.js decides whether they are seen
   addProtocol("driver", driverTile);
 
   const [status, words, again] = ["#drivers-status", "#drivers-status-text", "#drivers-again"].map((id) => document.querySelector(id));
   const say = statusLine(status, words, again);
-  const watched = () => (on ? Object.fromEntries([...chosen].map((name) => [`driver-${name}`, NAMES[name]])) : {});
+  const watched = () => (on ? { ...Object.fromEntries([...chosen].map((name) => [`driver-${name}`, NAMES[name]])), ...(wet && { water: "water change" }) } : {});
   const watch = watchMap(map, watched, ({ loading, failed }) => {
     if (!on) return;
     if (loading.length) say("Loading…");
@@ -117,9 +118,10 @@ export function erosionDrivers(map, addProtocol, below) {
     });
   }
   return {
-    set(value) {
+    set(value, water) {
       if (value !== on) say("");
       on = value;
+      wet = water;
       panel.hidden = !on;
       show();
     },
