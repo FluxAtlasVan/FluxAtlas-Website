@@ -1,9 +1,10 @@
 // Maps that a visitor can lay over the globe's other maps: built-up growth, growth in flood areas and the hardened coast.
 // They are made once by scripts/make_overlay_tiles.py. See docs/on-top.md before changing the words.
-import { TOO_CLOSE, madeTile } from "./drivers.js";
+import { ENLARGED, TOO_CLOSE, madeTile } from "./drivers.js";
 import { statusLine, watchMap } from "../plugins/fluxatlas/map-status.js";
 
 const MADE = "/overlay-tiles";
+const LAST = 7; // the closest zoom that was made
 // Colours, from little to much. The first list is in scripts/make_overlay_tiles.py too.
 export const GROWTH = ["#8c5400", "#de8e00", "#ffcd32", "#ffec78"]; // 1 to 25% of the land
 export const HARDENED = ["#3a4f78", "#a65fc4", "#ff8fd8", "#ffffff"]; // 0 to 100% of the coast
@@ -19,7 +20,7 @@ export function onTop(map, addProtocol, below, changed) {
   const buttons = [...document.querySelectorAll("[data-top]")];
   const chosen = new Set();
   let room = false;
-  addProtocol("overlay", ({ url }, { signal }) => madeTile(MADE, url, signal));
+  addProtocol("overlay", ({ url }) => madeTile(MADE, url, LAST));
 
   const [status, words, again] = ["#on-top-status", "#on-top-status-text", "#on-top-again"].map((id) => document.querySelector(id));
   const say = statusLine(status, words, again);
@@ -53,8 +54,8 @@ export function onTop(map, addProtocol, below, changed) {
   function addLayer(name) {
     const id = `top-${name}`;
     if (name !== "hardened") {
-      map.addSource(id, { type: "raster", tileSize: 256, maxzoom: 7, tiles: [`overlay://${name}/{z}/{x}/{y}`], attribution: "Buildings: GHSL, EC JRC" });
-      map.addLayer({ id, type: "raster", source: id, maxzoom: TOO_CLOSE, paint: { "raster-fade-duration": 150 } },
+      map.addSource(id, { type: "raster", tileSize: 256, maxzoom: LAST + ENLARGED, tiles: [`overlay://${name}/{z}/{x}/{y}`], attribution: "Buildings: GHSL, EC JRC" });
+      map.addLayer({ id, type: "raster", source: id, maxzoom: TOO_CLOSE, paint: { "raster-fade-duration": 250 } },
         map.getLayer("top-hardened") ? "top-hardened" : below);
       return;
     }
@@ -99,6 +100,14 @@ export function onTop(map, addProtocol, below, changed) {
     allow(value) {
       room = value;
       show();
+    },
+    get shown() { return shown(); },
+    choose(names) {
+      chosen.clear();
+      for (const name of names) {
+        chosen.delete(either[name]);
+        chosen.add(name);
+      }
     },
     // Growth has the colours of water change and of people on low ground, so they are never shown together.
     get growing() { return shown().some((name) => name in either); },

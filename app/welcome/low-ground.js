@@ -2,7 +2,7 @@
 // where water moved or where people live. Working that out needs the whole river basin, not one map tile, so it is
 // read, not calculated here. Far out, tiles made once by scripts/make_globe_tiles.py. From LIVE on, the public files.
 import { statusLine, watchMap } from "../plugins/fluxatlas/map-status.js";
-import "../plugins/fluxatlas/geotiff/geotiff.js"; // defines globalThis.GeoTIFF
+import { SIZE, asPicture, cellPixels, crop, emptyPicture, gather, keeper, marginFor, pixels, smooth } from "../plugins/fluxatlas/smooth.js";
 import { LIDAR } from "../plugins/fluxatlas/surroundings.js";
 
 const BAKED = "/globe-tiles";
@@ -11,7 +11,6 @@ const PEOPLE = "https://jrc-ghsl.s3.amazonaws.com/ghs-pop/r2023a/4326/3asec/2020
 const OFTEN_WATER = "https://storage.googleapis.com/global-surface-water/tiles2021/occurrence";
 const LIVE = 9; // the zoom from which the public files are read. One step before it, the made tiles are enlarged
 const DETAIL = 0.6; // source cells per map pixel, at least. More would look a little sharper and cost four times the data
-const SIZE = 256;
 
 // Lower edge of each height class, in metres. The same list is in scripts/make_globe_tiles.py.
 export const EDGES = [0, .1, .25, .5, .75, 1, 1.3, 1.6, 2, 2.5, 3, 3.6, 4.3, 5, 6, 7, 8.5, 10, 12, 14.5, 17, 20, 25, 32, 40, 50, 70, 100, 150, 250];
@@ -23,6 +22,12 @@ export function heightClass(metres) {
   let i = EDGES.length - 1;
   while (i > 0 && metres < EDGES[i]) i--;
   return i;
+}
+// The same with parts of a class, so that heights can be averaged and coloured without steps. Classes grow with height, so halfway
+// between 1 m and 100 m is about 10 m, as the eye expects of this scale.
+export function heightStep(metres) {
+  const i = heightClass(metres);
+  return i >= EDGES.length - 1 ? i : i + (Math.max(0, metres) - EDGES[i]) / (EDGES[i + 1] - EDGES[i]);
 }
 // People per km2 in 31 steps of about 40% each, as in the made tiles.
 export const peopleClass = (perKm2) => (perKm2 >= 1 ? Math.min(31, Math.round(2 * Math.log2(perKm2))) : 0);
@@ -42,23 +47,26 @@ const SCALES = { height: colours(BRIGHT), change: colours(QUIET), people: colour
 const FOLK = [[255, 92, 64], [255, 190, 92], [150, 156, 176]]; // under 2 m, 2 to 5 m, higher
 const WATER = [5, 14, 28];
 
-// heights and people: classes, one per pixel, people three bands. wet: 1 where water is seen most of the time.
-export function paint(choice, heights, people, wet) {
-  const out = new Uint8ClampedArray(heights.length * 4);
-  for (let i = 0; i < heights.length; i++) {
-    if (heights[i] >= NO_DATA) continue; // see-through, so the picture of the Earth shows
-    let colour = wet?.[i] ? WATER : SCALES[choice][heights[i]];
-    if (people) {
-      const bands = [perKm2(people[3 * i]), perKm2(people[3 * i + 1]), perKm2(people[3 * i + 2])];
-      const all = bands[0] + bands[1] + bands[2];
-      const strength = Math.min(1, Math.max(0, Math.log10(all / 30) / 2.6)); // from 30 to 12,000 people per km2
-      if (strength > 0) {
-        const mixed = [0, 1, 2].map((k) => bands.reduce((sum, n, band) => sum + n * FOLK[band][k], 0) / all);
-        const cover = strength * (1 - .4 * bands[2] / all);
-        colour = colour.map((c, k) => c + (mixed[k] - c) * cover);
-      }
+// One value per pixel. steps: heights as from heightStep(). cover: 0 where nothing is known, 1 where all is. people: three lists of
+// people per km2, living under 2 m, at 2 to 5 m, and higher. wet: 1 where water is seen most of the time.
+export function paint(choice, { steps, cover, people, wet }) {
+  const out = new Uint8ClampedArray(steps.length * 4);
+  const scale = SCALES[choice];
+  for (let i = 0; i < steps.length; i++) {
+    if (!(cover[i] > 0.01)) continue; // see-through, so the picture of the Earth shows
+    const step = Math.min(scale.length - 1, Math.max(0, steps[i]));
+    const [below, above] = [scale[Math.floor(step)], scale[Math.min(scale.length - 1, Math.floor(step) + 1)]];
+    const [under, middle, over] = people ? [people[0][i], people[1][i], people[2][i]] : [0, 0, 0];
+    const all = under + middle + over;
+    const strength = all > 30 ? Math.min(1, Math.log10(all / 30) / 2.6) : 0; // from 30 to 12,000 people per km2
+    const crowd = strength && strength * (1 - 0.4 * over / all);
+    for (let k = 0; k < 3; k++) {
+      let colour = below[k] + (above[k] - below[k]) * (step % 1);
+      if (wet) colour += (WATER[k] - colour) * wet[i];
+      if (crowd) colour += ((under * FOLK[0][k] + middle * FOLK[1][k] + over * FOLK[2][k]) / all - colour) * crowd;
+      out[4 * i + k] = colour;
     }
-    out.set([...colour, 255], 4 * i);
+    out[4 * i + 3] = 255 * Math.min(1, cover[i]);
   }
   return out;
 }
@@ -82,63 +90,45 @@ function openIndex() {
 
 // The made tiles --------------------------------------------------------------------------
 
-const context = () => new OffscreenCanvas(SIZE, SIZE).getContext("2d", { willReadFrequently: true });
-async function pixels(blob) {
-  const canvas = context();
-  canvas.drawImage(await createImageBitmap(blob, { colorSpaceConversion: "none", premultiplyAlpha: "none" }), 0, 0, SIZE, SIZE);
-  return canvas.getImageData(0, 0, SIZE, SIZE).data;
-}
-
-// One value per channel and pixel, from a made tile or the matching part of a coarser one. Null if there is none.
-async function made(kind, z, x, y, signal) {
+const tiles = keeper(150);
+const madeTile = (kind) => async (z, x, y) => {
   const known = await openIndex();
-  const up = Math.max(0, z - known.last);
-  const [from, column, row] = [z - up, x >> up, y >> up];
-  if (!has(known[kind][from], row * 2 ** from + column)) return null;
-  const response = await fetch(`${BAKED}/${kind}/${from}/${column}/${row}.webp`, { signal });
-  if (!response.ok) throw new Error(`Height above water: error ${response.status}`);
-  const data = await pixels(await response.blob());
-  const channels = kind === "people" ? 3 : 1;
-  const out = new Uint8Array(SIZE * SIZE * channels);
-  const [left, top] = [(x - column * 2 ** up) * SIZE, (y - row * 2 ** up) * SIZE];
-  for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++) {
-    const at = 4 * (((top + j) >> up) * SIZE + ((left + i) >> up));
-    for (let c = 0; c < channels; c++) out[(j * SIZE + i) * channels + c] = Math.round(data[at + c] / 8);
-  }
-  return out;
-}
+  if (!has(known[kind][z], y * 2 ** z + x)) return null;
+  return tiles(`${kind}/${z}/${x}/${y}`, async () => {
+    const response = await fetch(`${BAKED}/${kind}/${z}/${x}/${y}.webp`);
+    if (!response.ok) throw new Error(`Height above water: error ${response.status}`);
+    return pixels(await response.blob());
+  });
+};
+// All values in the files are times 8. A class stands for the middle of its heights.
+const madeHeights = (at, steps) => gather(at, madeTile("height"), (i, data, from) => {
+  const step = Math.round(data[from] / 8);
+  if (step < NO_DATA) steps[i] = step + 0.5;
+});
+const madePeople = (at, people) => gather(at, madeTile("people"), (i, data, from) => {
+  for (let k = 0; k < 3; k++) people[k][i] = perKm2(Math.round(data[from + k] / 8));
+});
 
 // The public files ------------------------------------------------------------------------
 
-// Keeps what neighbouring tiles share, and forgets the oldest, and anything that failed.
-function keeper(most) {
-  const kept = new Map();
-  return (key, make) => {
-    let value = kept.get(key);
-    kept.delete(key);
-    value ??= make().catch((error) => { kept.delete(key); throw error; });
-    kept.set(key, value);
-    if (kept.size > most) kept.delete(kept.keys().next().value);
-    return value;
-  };
-}
 const files = keeper(60);
 const blocks = keeper(120);
 const open = (url) => files(url, async () => {
+  await import("../plugins/fluxatlas/geotiff/geotiff.js"); // defines globalThis.GeoTIFF. Only here, because it is half a megabyte
   const tiff = await globalThis.GeoTIFF.fromUrl(url, { blockSize: 65_536, cacheSize: 60 });
   return Promise.all(Array.from({ length: await tiff.getImageCount() }, (_, i) => tiff.getImage(i)));
 });
 
-// Longitude of each column and latitude of each row of pixels, at their centres.
-export function pixelPlaces(z, x, y) {
-  const middle = (i) => (i + .5) / SIZE;
+// Longitude of each column and latitude of each row of pixels, at their centres, with margin more on every side.
+export function pixelPlaces(z, x, y, margin = 0) {
+  const places = (start, turn) => Float64Array.from({ length: SIZE + 2 * margin }, (_, i) => turn((start + (i - margin + 0.5) / SIZE) / 2 ** z));
   return {
-    lon: Float64Array.from({ length: SIZE }, (_, i) => (x + middle(i)) / 2 ** z * 360 - 180),
-    lat: Float64Array.from({ length: SIZE }, (_, i) => Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + middle(i)) / 2 ** z))) * 180 / Math.PI),
+    lon: places(x, (share) => share * 360 - 180),
+    lat: places(y, (share) => Math.atan(Math.sinh(Math.PI * (1 - 2 * share))) * 180 / Math.PI),
   };
 }
 
-// Calls put(pixel, value) with the nearest cell of a file in degrees, from its coarsest version that is fine enough.
+// Calls put(pixel, value, row) with the nearest cell of a file in degrees, from its coarsest version that is fine enough.
 async function sample(url, z, { lon, lat }, put) {
   const versions = await open(url);
   const [west, south, east, north] = versions[0].getBoundingBox();
@@ -150,63 +140,78 @@ async function sample(url, z, { lon, lat }, put) {
   const rows = Array.from(lat, (v) => Math.floor((north - v) / (north - south) * height));
   const across = [...new Set(columns.filter((c) => c >= 0 && c < width).map((c) => Math.floor(c / step)))];
   const down = [...new Set(rows.filter((r) => r >= 0 && r < height).map((r) => Math.floor(r / step)))];
+  const side = lon.length;
   await Promise.all(down.flatMap((by) => across.map(async (bx) => {
     const box = [bx * step, by * step, Math.min(width, (bx + 1) * step), Math.min(height, (by + 1) * step)];
     const data = await blocks(`${url} ${level} ${bx} ${by}`, () => image.readRasters({ window: box, interleave: true }));
-    for (let j = 0; j < SIZE; j++) {
+    for (let j = 0; j < side; j++) {
       if (rows[j] < box[1] || rows[j] >= box[3]) continue;
-      for (let i = 0; i < SIZE; i++) {
-        if (columns[i] >= box[0] && columns[i] < box[2]) put(j * SIZE + i, data[(rows[j] - box[1]) * (box[2] - box[0]) + columns[i] - box[0]], j);
+      for (let i = 0; i < side; i++) {
+        if (columns[i] >= box[0] && columns[i] < box[2]) put(j * side + i, data[(rows[j] - box[1]) * (box[2] - box[0]) + columns[i] - box[0]], j);
       }
     }
   })));
 }
 
-async function liveHeights(z, x, y) {
+async function liveHeights(z, places, steps) {
   const known = await openIndex();
-  const places = pixelPlaces(z, x, y);
-  const out = new Uint8Array(SIZE * SIZE).fill(NO_DATA);
   const jobs = [];
-  for (let west = Math.floor(places.lon[0]); west <= places.lon[SIZE - 1]; west++) {
-    for (let south = Math.floor(places.lat[SIZE - 1]); south <= places.lat[0]; south++) {
+  for (let west = Math.floor(places.lon[0]); west <= places.lon.at(-1); west++) {
+    for (let south = Math.floor(places.lat.at(-1)); south <= places.lat[0]; south++) {
       if (!has(known.files, (south + 90) * 360 + west + 180)) continue; // open sea, or a country without data
-      jobs.push(sample(`${HEIGHTS}${cellName(west, south)}_HAND.tif`, z, places, (i, metres) => { out[i] = heightClass(metres); }));
+      jobs.push(sample(`${HEIGHTS}${cellName(west, south)}_HAND.tif`, z, places, (i, metres) => { if (Number.isFinite(metres)) steps[i] = heightStep(metres); }));
     }
   }
   await Promise.all(jobs);
-  return out;
 }
 
-async function livePeople(z, x, y, heights) {
-  const places = pixelPlaces(z, x, y);
-  const out = new Uint8Array(SIZE * SIZE * 3);
+// Each person counts at the height of the cell they live in, so this needs the heights before they are smoothed.
+async function livePeople(z, places, steps, people) {
   // The file counts people per cell of 3 seconds, and its coarser versions hold averages of those counts.
   const cellKm2 = Array.from(places.lat, (v) => 111.32 / 1200 * 110.57 / 1200 * Math.cos(v * Math.PI / 180));
   await sample(PEOPLE, z, places, (i, count, row) => {
-    if (count > 0 && heights[i] < NO_DATA) out[3 * i + (heights[i] < TWO ? 0 : heights[i] < FIVE ? 1 : 2)] = peopleClass(count / cellKm2[row]);
+    if (count > 0 && steps[i] < NO_DATA) people[steps[i] < TWO ? 0 : steps[i] < FIVE ? 1 : 2][i] = count / cellKm2[row];
   });
-  return out;
 }
 
-async function oftenWater(z, x, y, signal) {
-  const response = await fetch(`${OFTEN_WATER}/${z}/${x}/${y}.png`, { signal });
-  if (!response.ok) return null; // open sea has no tiles
-  const data = await pixels(await response.blob());
-  return Uint8Array.from({ length: SIZE * SIZE }, (_, i) => (data[4 * i + 3] > 100 && data[4 * i] < 120 ? 1 : 0));
-}
+const waters = keeper(150);
+const oftenWater = (z, x, y) => waters(`${z}/${x}/${y}`, async () => {
+  const response = await fetch(`${OFTEN_WATER}/${z}/${x}/${y}.png`);
+  return response.ok ? pixels(await response.blob()) : null; // open sea has no tiles
+});
 
 // For the map's protocol list: addresses look like low://people/z/x/y
-export async function lowTile({ url }, { signal }) {
+export async function lowTile({ url }) {
   const [choice, ...at] = url.slice("low://".length).split("/");
   const [z, x, y] = at.map(Number);
   const live = z >= LIVE;
-  const heightsComing = live ? liveHeights(z, x, y) : made("height", z, x, y, signal);
-  const [heights, wet, people] = await Promise.all([heightsComing,
-    oftenWater(z, x, y, signal).catch(() => null),
-    choice !== "people" ? null : live ? heightsComing.then((found) => livePeople(z, x, y, found)) : made("people", z, x, y, signal)]);
-  const canvas = context();
-  if (heights) canvas.putImageData(new ImageData(paint(choice, heights, people, wet), SIZE, SIZE), 0, 0);
-  return { data: await (await canvas.canvas.convertToBlob()).arrayBuffer() };
+  const { last } = await openIndex();
+  const latitude = pixelPlaces(z, x, y).lat[SIZE / 2];
+  const width = Math.max(2, live ? 1.4 * cellPixels(30, z, latitude) : 2 ** (z - last)); // see drawnAs() in water.js
+  const crowdWidth = Math.max(width, live ? cellPixels(90, z, latitude) : 0);
+  const margin = marginFor(choice === "people" ? crowdWidth : width);
+  const side = SIZE + 2 * margin;
+  const places = pixelPlaces(z, x, y, margin);
+  const steps = new Float32Array(side * side).fill(NO_DATA);
+  const here = { z, x, y, last, margin };
+  const people = choice === "people" && [0, 1, 2].map(() => new Float32Array(side * side));
+  const wet = new Float32Array(side * side);
+  await Promise.all([
+    (live ? liveHeights(z, places, steps) : madeHeights(here, steps)).then(() => people && live && livePeople(z, places, steps, people)),
+    people && !live && madePeople(here, people),
+    gather({ ...here, last: 13 }, oftenWater, (i, data, from) => { if (data[from + 3] > 100 && data[from] < 120) wet[i] = 1; }).catch(() => {}),
+  ]);
+  const cover = new Float32Array(side * side);
+  for (let i = 0; i < steps.length; i++) {
+    if (steps[i] < NO_DATA) cover[i] = 1;
+    else steps[i] = 0;
+  }
+  if (!cover.includes(1)) return { data: await emptyPicture() };
+  const middle = (field, cell) => crop(smooth(field, side, cell), side);
+  const [height, known] = [middle(steps, width), middle(cover, width)];
+  for (let i = 0; i < height.length; i++) if (known[i] > 0) height[i] /= known[i]; // places without data do not count
+  return { data: await asPicture(paint(choice, { steps: height, cover: known, wet: middle(wet, Math.max(1.5, 1.4 * cellPixels(30, z, latitude))),
+    people: people && people.map((band) => middle(band, crowdWidth)) })) };
 }
 
 // The panel and the map layers ------------------------------------------------------------
@@ -251,14 +256,15 @@ export function lowGround(map, addProtocol, below, changed) {
       map.addSource(`low-${name}`, { type: "raster", tileSize: SIZE, maxzoom: 13, tiles: [`low://${name}/{z}/{x}/{y}`],
         attribution: name === "people" ? `${attribution}. People: GHS-POP, EC JRC` : attribution });
       map.addLayer({ id: `low-${name}`, type: "raster", source: `low-${name}`, layout: { visibility: "none" },
-        paint: { "raster-resampling": "nearest", "raster-fade-duration": 150 } }, below);
+        paint: { "raster-fade-duration": 250 } }, below);
     }
     map.addSource("low-coast", { type: "vector", url: "https://tiles.openfreemap.org/planet" });
     map.addSource("low-relief", LIDAR);
     // The public files do not say where the sea is. OpenStreetMap does.
     map.addLayer({ id: "low-sea", type: "fill", source: "low-coast", "source-layer": "water", minzoom: LIVE - 1,
       filter: ["==", ["get", "class"], "ocean"], paint: { "fill-color": "#050e1c" } }, below);
-    map.addLayer({ id: "low-shade", type: "hillshade", source: "low-relief", minzoom: 7, paint: { "hillshade-exaggeration": 0.3,
+    map.addLayer({ id: "low-shade", type: "hillshade", source: "low-relief", minzoom: 6, paint: {
+      "hillshade-exaggeration": ["interpolate", ["linear"], ["zoom"], 6, 0, 9, 0.3], // so that hills do not appear all at once
       "hillshade-shadow-color": "#02040a", "hillshade-highlight-color": "#9fb4c8", "hillshade-accent-color": "#0b1220" } }, below);
   }
 
@@ -269,7 +275,7 @@ export function lowGround(map, addProtocol, below, changed) {
       (on ? name === choice : waiting && name === "height") ? "visible" : "none");
     for (const id of ["low-sea", "low-shade"]) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
     const part = 100 / EDGES.length;
-    scale.style.background = `linear-gradient(90deg, ${SCALES[choice].map((c, i) => `rgb(${c}) ${i * part}% ${(i + 1) * part}%`)})`;
+    scale.style.background = `linear-gradient(90deg, ${SCALES[choice].map((c, i) => `rgb(${c}) ${i * part}%`)})`;
     bar.dataset.show = choice;
   }
   for (const [i, metres] of [0, 1, 2, 5, 10, 20, 50].entries()) {

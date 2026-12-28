@@ -43,8 +43,8 @@
         <p class="key"><span class="lost">Ground lost</span><span class="gained">Ground gained</span></p>
       </div>
       <div class="compare" id="compare">
-        <img src="/app/welcome/sample/2020.png" alt="The dune front in 2020. A wide red band shows ground lost since 2008.">
-        <img class="before" src="/app/welcome/sample/2008.png" alt="The dune front in 2008, seen from above as shaded relief.">
+        <img src="/app/welcome/sample/2020.webp" alt="The dune front in 2020. A wide red band shows ground lost since 2008.">
+        <img class="before" src="/app/welcome/sample/2008.webp" alt="The dune front in 2008, seen from above as shaded relief.">
         <img class="before photo" id="photo" alt="The same place in an aerial photo from 2020: grass, a sand cliff and the beach." hidden>
         <span class="year left" id="left-year">Lidar, 2008</span><span class="year right">Lidar, 2020</span>
         <span class="scale" id="example-scale"></span>
@@ -72,104 +72,113 @@
         <button class="button light" type="button" id="explore">Explore the globe</button>
       </div>
       <p id="globe-status" class="status-line"><span id="globe-status-text" role="status"></span> <button type="button" id="globe-again" hidden>Try again</button></p>
-      <p class="key globe-key" id="water-key"><span class="spread">Water spread</span><span class="withdrew">Water withdrew</span></p>
+      <p class="key globe-key" id="front-water-key"><span class="spread">Water spread</span><span class="withdrew">Water withdrew</span></p>
       <p class="key globe-key" id="front-key"><strong>Height above water</strong><span class="near-water">Low</span><span class="far-above">High</span></p>
       <p class="key globe-key" id="front-drivers-key"><strong>What drives erosion</strong><span class="ice-free">Less sea ice</span><span class="thaw">Permafrost loss</span><span class="water-up">Rising water</span></p>
       <div class="globe-tools" hidden>
-        <button class="button light" type="button" id="leave">← Back to the page</button>
-        <div class="places" role="group" aria-label="Examples">
-          <span>Examples</span>
-          <button type="button" data-place="aral">Aral Sea</button>
-          <button type="button" data-place="jamuna">Jamuna River</button>
-          <button type="button" data-height="montt">Jorge Montt Glacier</button>
-          <button type="button" id="delta">Mackenzie Delta</button>
-        </div>
-        <div class="places" role="group" aria-label="Background map">
-          <span>Map</span>
-          <button type="button" data-base="satellite" aria-pressed="true">Satellite</button>
-          <button type="button" data-base="relief" aria-pressed="false">Relief</button>
-          <button type="button" data-base="low" aria-pressed="false">Height above water</button>
-          <button type="button" data-base="drivers" aria-pressed="false">What drives erosion</button>
-          <button type="button" data-base="years" aria-pressed="false">Through the years</button>
-        </div>
-        <div class="places" role="group" aria-label="On top of the map">
-          <span>On top</span>
-          <button type="button" data-top="growth" aria-pressed="false">Built-up growth</button>
-          <button type="button" data-top="growth-flood" aria-pressed="false">Growth in flood areas</button>
-          <button type="button" data-top="hardened" aria-pressed="false">Hardened coast</button>
-        </div>
+        <button type="button" id="leave" aria-label="Back to the page">←<span> Back to the page</span></button>
         <div class="find">
-          <form id="goto"><input name="where" type="search" aria-label="A place, or latitude and longitude" placeholder="Place, or lat, long"
-            autocomplete="off"><button type="submit">Go</button></form>
-          <p>Powered by <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></p>
-          <div class="find-more"><p id="goto-message" role="status"></p><ul id="goto-list"></ul></div>
+          <form id="goto"><input name="where" type="search" aria-label="A place, or latitude and longitude" placeholder="Find a place, or lat, long"
+            autocomplete="off" enterkeyhint="search"><button type="submit">Go</button></form>
+          <div class="find-more"><p id="goto-message" role="status"></p><ul id="goto-list"></ul>
+            <p class="credit">Powered by <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></p></div>
         </div>
       </div>
-      <p class="key globe-key" id="height-key" hidden><span class="lost">Lower</span><span class="gained">Higher</span></p>
-      <p class="key globe-key" id="delta-key" hidden><strong id="delta-year"></strong><span class="spread">Now sea</span>
-        <button type="button" id="delta-fade">Pause</button></p>
-      <div id="low" data-show="height" hidden>
-        <div class="low-head"><strong>Height above the nearest water</strong>
+      <!-- One place for what the map shows: its name opens the choice of maps, then its key, then notes behind the i. See globe-dock.js. -->
+      <div id="dock" hidden>
+        <div id="dock-menu" hidden>
+          <div class="maps" role="group" aria-label="Map">
+            <button type="button" data-base="satellite" aria-pressed="true">Satellite<small>Where water spread or withdrew</small></button>
+            <button type="button" data-base="relief" aria-pressed="false">Relief<small>Land and sea floor</small></button>
+            <button type="button" data-base="low" aria-pressed="false">Height above water<small>How far each place is above its river or sea</small></button>
+            <button type="button" data-base="drivers" aria-pressed="false">What drives erosion<small>Sea ice, permafrost, sea level and floods</small></button>
+            <button type="button" data-base="years" aria-pressed="false">Through the years<small>Satellite pictures of one place since 1984</small></button>
+          </div>
+          <h3 id="dock-top">On top</h3>
+          <div class="chips" role="group" aria-labelledby="dock-top">
+            <button type="button" data-top="growth" aria-pressed="false">Built-up growth</button>
+            <button type="button" data-top="growth-flood" aria-pressed="false">Growth in flood areas</button>
+            <button type="button" data-top="hardened" aria-pressed="false">Hardened coast</button>
+          </div>
+          <h3 id="dock-examples">Examples</h3>
+          <div class="chips" role="group" aria-labelledby="dock-examples">
+            <button type="button" data-place="aral">Aral Sea</button>
+            <button type="button" data-place="jamuna">Jamuna River</button>
+            <button type="button" data-height="montt" aria-pressed="false">Jorge Montt Glacier</button>
+            <button type="button" id="delta" aria-pressed="false">Mackenzie Delta</button>
+          </div>
+        </div>
+        <div class="dock-head">
+          <button type="button" id="dock-open" aria-expanded="false" aria-controls="dock-menu"><strong id="dock-name">Satellite</strong><small id="dock-about"></small></button>
+          <button type="button" id="dock-notes" aria-expanded="false" aria-label="About this map">i</button>
+        </div>
+        <p class="key" id="water-key"><span class="spread">Water spread</span><span class="withdrew">Water withdrew</span></p>
+        <p class="note" id="water-note">Between 1984–1999 and 2000–2021, seen by satellite in 30 m squares and smoothed here. Dams, floods and irrigation count too.</p>
+        <p class="key" id="height-key" hidden><span class="lost">Lower</span><span class="gained">Higher</span></p>
+        <p class="key" id="delta-key" hidden><strong id="delta-year"></strong><span class="spread">Now sea</span>
+          <button type="button" id="delta-fade">Pause</button></p>
+        <section id="low" data-show="height" aria-label="Height above the nearest water" hidden>
           <div class="low-choice" role="group" aria-label="What to show with the height">
             <button type="button" data-low="height" aria-pressed="true">Height only</button>
             <button type="button" data-low="change" aria-pressed="false">Water change</button>
             <button type="button" data-low="people" aria-pressed="false">People on low ground</button>
-          </div></div>
-        <div id="low-scale" role="img" aria-label="Colour scale: bright is low, dark is high"></div>
-        <div id="low-marks" aria-hidden="true"></div>
-        <p class="key" id="low-change"><span class="spread">Water spread</span><span class="withdrew">Water withdrew</span></p>
-        <p class="key" id="low-people"><span class="under-two">Under 2 m</span><span class="under-five">2 to 5 m</span><span class="higher">Higher</span></p>
-        <p id="low-people-note">Where people live, a 2020 estimate. Brighter means more people.</p>
-        <p id="low-status" class="status-line"><span id="low-status-text" role="status"></span> <button type="button" id="low-again" hidden>Try again</button></p>
-        <p class="note"><strong>Not a flood map.</strong> It leaves out dikes, rain, tides and storm surge. The nearest water can be a
-          small ditch, and heights include trees and roofs.</p>
-      </div>
-      <div id="on-top" hidden>
-        <div data-key="growth" hidden><strong>Built-up growth, 1975 to 2020</strong>
-          <div class="scale-key"><span>1%</span><i></i><span>25%+ of the land</span></div>
-          <p class="note">Land newly covered by buildings, without roads.</p></div>
-        <div data-key="growth-flood" hidden><strong>Growth in flood areas, 1975 to 2020</strong>
-          <div class="scale-key"><span>1%</span><i></i><span>25%+ of the land</span></div>
-          <p class="note">Where a 50-year flood could reach if there were no dikes or sea walls.</p></div>
-        <div data-key="hardened" hidden><strong>Hardened coast</strong>
-          <div class="scale-key"><span>0%</span><i></i><span>100% defended</span></div>
-          <p class="note">Sea defences, read from satellite pictures by a computer. Often wrong for one place. Not mapped north of 70° N.</p></div>
-        <p id="on-top-status" class="status-line"><span id="on-top-status-text" role="status"></span> <button type="button" id="on-top-again" hidden>Try again</button></p>
-      </div>
-      <div id="drivers" hidden>
-        <strong>What drives erosion</strong>
-        <ul>
-          <li><label><input type="checkbox" data-driver="ice" checked> Longer ice-free season</label>
-            <span class="scale-key"><span>0</span><i id="drivers-ice"></i><span>120+ days</span></span></li>
-          <li><label><input type="checkbox" data-driver="frost" checked> Too warm for permafrost by</label>
-            <span class="key"><span class="soon">2041–60</span><span class="later">2061–80</span></span></li>
-          <li><label><input type="checkbox" data-driver="coast" checked> Sea level rise by 2070</label>
-            <span class="scale-key"><span>10</span><i id="drivers-coast"></i><span>60+ cm</span></span></li>
-          <li><label><input type="checkbox" data-driver="flood" checked> Depth of a 50-year flood</label>
-            <span class="scale-key"><span>0</span><i id="drivers-flood"></i><span>6+ m</span></span></li>
-        </ul>
-        <p id="drivers-status" class="status-line"><span id="drivers-status-text" role="status"></span> <button type="button" id="drivers-again" hidden>Try again</button></p>
-        <p class="note"><strong>Pressures, not a risk score.</strong> It does not know rock from sand. Ice is measured: 2009–2023 against
-          1979–1993. Permafrost and sea level are projections with very high emissions. A 50-year flood has a 1 in 50 chance each
-          year; dikes and sea walls are left out.</p>
-      </div>
-      <div id="history" class="empty" hidden>
-        <p role="status"><strong id="history-title"></strong> <span id="history-about"></span></p>
-        <p class="status-line"><button type="button" id="history-again" hidden>Try again</button></p>
-        <div class="history-steps">
-          <button type="button" id="history-play">Play</button>
-          <span id="history-first"></span>
-          <input type="range" id="history-slider" min="0" max="0" step="1" aria-label="Year of the picture">
-          <span id="history-last"></span>
-          <button type="button" id="history-another">Another day</button>
-        </div>
-        <div id="history-shore" hidden>
-          <label><input type="checkbox" id="history-shores" checked> Yearly shorelines
-            <span class="shore-key"><span>oldest</span><i></i><span>newest</span></span></label>
-          <p class="note" id="history-shore-note" role="status"></p>
-          <p class="status-line"><button type="button" id="history-shore-again" hidden>Try again</button></p>
-        </div>
-        <p class="note">Microsoft's picture catalogue and the area's own agencies can see which area you look at.</p>
+          </div>
+          <div id="low-scale" role="img" aria-label="Colour scale: bright is low, dark is high"></div>
+          <div id="low-marks" aria-hidden="true"></div>
+          <p class="key" id="low-change"><span class="spread">Water spread</span><span class="withdrew">Water withdrew</span></p>
+          <p class="key" id="low-people"><span class="under-two">Under 2 m</span><span class="under-five">2 to 5 m</span><span class="higher">Higher</span></p>
+          <p class="note" id="low-people-note">Where people live, a 2020 estimate. Brighter means more people.</p>
+          <p class="note"><strong>Not a flood map.</strong> It leaves out dikes, rain, tides and storm surge. The nearest water can be a
+            small ditch, and heights include trees and roofs.</p>
+          <p id="low-status" class="status-line"><span id="low-status-text" role="status"></span> <button type="button" id="low-again" hidden>Try again</button></p>
+        </section>
+        <section id="drivers" aria-label="What drives erosion" hidden>
+          <ul>
+            <li><label><input type="checkbox" data-driver="ice" checked> Longer ice-free season</label>
+              <span class="scale-key"><span>0</span><i id="drivers-ice"></i><span>120+ days</span></span></li>
+            <li><label><input type="checkbox" data-driver="frost" checked> Too warm for permafrost by</label>
+              <span class="key"><span class="soon">2041–60</span><span class="later">2061–80</span></span></li>
+            <li><label><input type="checkbox" data-driver="coast" checked> Sea level rise by 2070</label>
+              <span class="scale-key"><span>10</span><i id="drivers-coast"></i><span>60+ cm</span></span></li>
+            <li><label><input type="checkbox" data-driver="flood" checked> Depth of a 50-year flood</label>
+              <span class="scale-key"><span>0</span><i id="drivers-flood"></i><span>6+ m</span></span></li>
+          </ul>
+          <p class="note"><strong>Pressures, not a risk score.</strong> It does not know rock from sand. Ice is measured: 2009–2023 against
+            1979–1993. Permafrost and sea level are projections with very high emissions. The permafrost data end at 30° N. A 50-year flood has a 1 in 50 chance each
+            year; dikes and sea walls are left out.</p>
+          <p id="drivers-status" class="status-line"><span id="drivers-status-text" role="status"></span> <button type="button" id="drivers-again" hidden>Try again</button></p>
+        </section>
+        <section id="history" class="empty" aria-label="Through the years" hidden>
+          <p role="status"><strong id="history-title"></strong> <span id="history-about"></span></p>
+          <p class="status-line"><button type="button" id="history-again" hidden>Try again</button></p>
+          <button type="button" id="history-example">Show me the Jamuna River</button>
+          <div class="history-steps">
+            <button type="button" id="history-play">Play</button>
+            <span id="history-first"></span>
+            <input type="range" id="history-slider" min="0" max="0" step="1" aria-label="Year of the picture">
+            <span id="history-last"></span>
+            <button type="button" id="history-another">Another day</button>
+          </div>
+          <div id="history-shore" hidden>
+            <label><input type="checkbox" id="history-shores" checked> Yearly shorelines
+              <span class="shore-key"><span>oldest</span><i></i><span>newest</span></span></label>
+            <p id="history-shore-note" role="status"></p>
+            <p class="status-line"><button type="button" id="history-shore-again" hidden>Try again</button></p>
+          </div>
+          <p class="note">Microsoft's picture catalogue and the area's own agencies can see which area you look at.</p>
+        </section>
+        <section id="on-top" aria-label="On top of the map" hidden>
+          <div data-key="growth" hidden><strong>Built-up growth, 1975 to 2020</strong>
+            <div class="scale-key"><span>1%</span><i></i><span>25%+ of the land</span></div>
+            <p class="note">Land newly covered by buildings, without roads.</p></div>
+          <div data-key="growth-flood" hidden><strong>Growth in flood areas, 1975 to 2020</strong>
+            <div class="scale-key"><span>1%</span><i></i><span>25%+ of the land</span></div>
+            <p class="note">Where a 50-year flood could reach if there were no dikes or sea walls.</p></div>
+          <div data-key="hardened" hidden><strong>Hardened coast <small>Often wrong for one place</small></strong>
+            <div class="scale-key"><span>0%</span><i></i><span>100% defended</span></div>
+            <p class="note">Sea defences, read from satellite pictures by a computer. Not mapped north of 70° N.</p></div>
+          <p id="on-top-status" class="status-line"><span id="on-top-status-text" role="status"></span> <button type="button" id="on-top-again" hidden>Try again</button></p>
+        </section>
       </div>
       <div id="bearings" hidden></div>
       <aside id="upload" aria-labelledby="upload-title" hidden>

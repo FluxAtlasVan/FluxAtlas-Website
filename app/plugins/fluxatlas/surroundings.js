@@ -51,8 +51,7 @@ export const MAP_LAYERS = [
     "raster-opacity": ["interpolate", ["linear"], ["zoom"], 7, 0, 9, 1] } },
   { choice: "relief", id: "map-shade", type: "hillshade", source: "map-relief", paint: { "hillshade-exaggeration": 0.35 } },
   { choice: "lidar", id: "map-lidar", type: "hillshade", source: "map-lidar", minzoom: 11, paint: { "hillshade-exaggeration": 0.5 } },
-  // Square pixels, so the real size of the data stays visible.
-  { choice: "water", id: "map-water", type: "raster", source: "map-water", paint: { "raster-resampling": "nearest" } },
+  { choice: "water", id: "map-water", type: "raster", source: "map-water" },
   { choice: "streets", id: "map-roads", type: "line", source: "map-streets", "source-layer": "transportation", minzoom: 13,
     paint: { "line-color": "#b45309", "line-width": 3, "line-dasharray": [2, 1] } },
   { choice: "streets", id: "map-buildings", type: "line", source: "map-streets", "source-layer": "building", minzoom: 13,
@@ -84,17 +83,28 @@ async function editPixels(blob, edit) {
 
 // Marks water as -1 m. Heights are whole metres here, and the sea is perfectly flat, at 0 to 2 m depending
 // on the place. So a low cell level with its neighbours is water, or land too flat to matter in a background.
+// Three of the four are enough: where two surveys meet at sea, one can say 0 m and the other 1 m, which drew a box in the sea.
 // data is RGBA in the terrarium encoding: metres + 32768 = red * 256 + green + blue / 256.
 export function clearWater(data, width = TILE) {
   const cells = data.length / 4;
   const metres = new Float32Array(cells);
   for (let i = 0; i < cells; i++) metres[i] = data[4 * i] * 256 + data[4 * i + 1] + data[4 * i + 2] / 256 - 32768;
-  for (let i = 0; i < cells; i++) {
-    if (metres[i] > 3) continue;
-    const column = i % width;
-    const near = [column ? i - 1 : i, column < width - 1 ? i + 1 : i, i >= width ? i - width : i, i + width < cells ? i + width : i];
-    if (metres[i] <= 0 || near.every((j) => metres[j] === metres[i])) data.set([127, 255, 0, 255], 4 * i);
-  }
+  const water = new Uint8Array(cells);
+  const clear = (enough) => {
+    const found = [];
+    for (let i = 0; i < cells; i++) {
+      if (metres[i] > 3 || water[i]) continue;
+      const column = i % width;
+      const near = [column ? i - 1 : i, column < width - 1 ? i + 1 : i, i >= width ? i - width : i, i + width < cells ? i + width : i];
+      if (enough(i, near)) found.push(i);
+    }
+    for (const i of found) {
+      water[i] = 1;
+      data.set([127, 255, 0, 255], 4 * i);
+    }
+  };
+  clear((i, near) => metres[i] <= 0 || near.filter((j) => metres[j] === metres[i]).length >= 3);
+  clear((i, near) => near.every((j) => j === i || water[j])); // the corners of such a box
 }
 
 // GEBCO's bright land colours become a quiet grey green. Its sea is always bluer.

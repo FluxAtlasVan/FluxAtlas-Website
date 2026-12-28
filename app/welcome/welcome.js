@@ -167,8 +167,9 @@ function openWorkbench(kind, files = [], more = {}) {
 
 function hideWorkbench() {
   $("#workbench").hidden = true;
-  for (const part of behind) part.inert = false;
-  document.body.classList.toggle("locked", $("#globe").classList.contains("exploring"));
+  const exploring = $("#globe").classList.contains("exploring");
+  for (const part of behind) part.inert = exploring && !part.contains($("#globe")); // as in globe.js
+  document.body.classList.toggle("locked", exploring);
   cameFrom?.focus({ preventScroll: true });
 }
 
@@ -241,6 +242,11 @@ new IntersectionObserver(async ([entry], observer) => {
     $("#globe-again").addEventListener("click", () => location.reload()); // a browser may remember that a script failed
   }
 }, { rootMargin: "60% 0px" }).observe(globe);
+
+// Someone who came to a place on the globe, or went back to it: the globe loads once it is in view, and opens itself. See globe-address.js.
+const toGlobe = () => { if (location.hash.startsWith("#explore/")) globe.scrollIntoView({ behavior: "instant" }); };
+window.addEventListener("popstate", toGlobe);
+toGlobe();
 
 // Someone who came straight to the workbench's address, or reloaded it.
 const [asked, kind = "own"] = location.hash.match(PLACE) ?? [];

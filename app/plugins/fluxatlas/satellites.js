@@ -84,7 +84,7 @@ export function view({ pictures, photo }, day = 0) {
   const { id, kind, day: date } = pictures[day % pictures.length];
   const { name, metres, maxzoom, credit, look } = KINDS[kind];
   const written = new Date(`${date}T00:00Z`).toLocaleDateString("en-CA", { timeZone: "UTC", month: "long", day: "numeric", year: "numeric" });
-  return { id, about: `${name} satellite, ${written}. Each square is ${metres} m wide.`,
+  return { id, metres, about: `${name} satellite, ${written}. Each square is ${metres} m wide.`,
     source: { type: "raster", tileSize: 512, maxzoom, attribution: credit,
       tiles: [`${CATALOGUE}data/v1/item/tiles/WebMercatorQuad/{z}/{x}/{y}@2x?collection=${kind}&item=${encodeURIComponent(id)}&${look}`] } };
 }

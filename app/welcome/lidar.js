@@ -1,6 +1,5 @@
 // Which listed surveys of Canada, the US and New Zealand really have ground heights near a place. The lists only give
 // rectangles, and a survey of New Brunswick has one that covers Prince Edward Island.
-import { hasHeights } from "../plugins/fluxatlas/terrain.js";
 import { nzPosition } from "../plugins/fluxatlas/nz-lidar.js";
 import { usPosition } from "../plugins/fluxatlas/us-lidar.js";
 
@@ -21,6 +20,7 @@ export function nationalGrid(longitude, latitude) {
 
 // The years with heights within about 500 m. Files of other countries are not opened: they are small tiles.
 export async function yearsWithHeights(sources, longitude, latitude) {
+  const { hasHeights } = await import("../plugins/fluxatlas/terrain.js"); // brings half a megabyte, so only once someone asks
   const point = nationalGrid(longitude, latitude);
   const positions = { "Natural Resources Canada": (epsg) => (epsg === 3979 ? point : null), USGS: usPosition([longitude, latitude]),
     "Land Information New Zealand": nzPosition([longitude, latitude]) };

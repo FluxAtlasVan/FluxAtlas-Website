@@ -1,11 +1,29 @@
 // The bar under the globe that steps through pictures of one place, year by year. What there is to see comes from
 // satellites.js; this file has the slider, the buttons and the map layers.
 import { picturesAt, view } from "../plugins/fluxatlas/satellites.js";
+import { asPicture, cellPixels, marginFor, pixels, smoothColours } from "../plugins/fluxatlas/smooth.js";
 
 const CLOSE = 11; // the zoom from which one place is in view
 const MOVED_KM = 4; // further than this from where we last asked, ask again
 const PLAY_MS = 1800; // on each picture, once it has loaded
 const $ = (selector) => document.querySelector(selector);
+
+const WIDE = 512; // pixels in a tile of these pictures
+
+// The service enlarges the pictures into hard squares, so close in we smooth them. It can give a tile with a margin (buffer), so
+// there are no seams. Once over, not twice as for the other maps: compared side by side, that was sharper and still had no squares.
+// Addresses look like past://30/z/x/y/https://…, where 30 is the size of a square in metres.
+export async function pastTile({ url }, { signal }) {
+  const [metres, z, x, y, ...rest] = url.slice("past://".length).split("/");
+  const latitude = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (Number(y) + 0.5)) / 2 ** z))) * 180) / Math.PI;
+  const cell = cellPixels(Number(metres), Number(z), latitude) * (WIDE / 256);
+  const margin = cell > 1.2 ? marginFor(cell) : 0;
+  const response = await fetch(rest.join("/") + (margin ? `&buffer=${margin}` : ""), { signal });
+  if (!response.ok) throw new Error(`Satellite picture: error ${response.status}`);
+  if (!margin) return { data: await response.arrayBuffer() };
+  const side = WIDE + 2 * margin;
+  return { data: await asPicture(smoothColours(await pixels(await response.blob(), side), side, WIDE, cell, 1), WIDE) };
+}
 
 // below is the layer that the pictures go under. onYear is told the year of each picture, or null if it is not known.
 export function pictureHistory(map, below, onYear) {
@@ -48,10 +66,11 @@ export function pictureHistory(map, below, onYear) {
     about.textContent = text;
   }
 
-  function add({ id, source }) {
+  function add({ id, source, metres }) {
     if (!shown.includes(id)) {
-      map.addSource(layer(id), source);
-      map.addLayer({ id: layer(id), type: "raster", source: layer(id), paint: { "raster-resampling": "nearest", "raster-fade-duration": 0 } }, below);
+      // Aerial photos have no metres. They are sharp already.
+      map.addSource(layer(id), metres ? { ...source, tiles: source.tiles.map((address) => `past://${metres}/{z}/{x}/{y}/${address}`) } : source);
+      map.addLayer({ id: layer(id), type: "raster", source: layer(id), paint: { "raster-fade-duration": 0 } }, below);
     } else {
       map.moveLayer(layer(id), below);
     }

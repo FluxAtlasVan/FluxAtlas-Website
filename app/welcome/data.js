@@ -17,6 +17,7 @@ const add = (parent, tag, text, properties) => {
 for (const { name, kind, metres, about, link, inside, drone } of countries) {
   const row = add(body, "tr", "", {});
   row.dataset.name = plain(name);
+  row.dataset.kind = kind;
   add(row, "th", name, { scope: "row" });
   const ground = add(row, "td", "");
   if (kind === "none") ground.textContent = "None found";
@@ -29,20 +30,31 @@ for (const { name, kind, metres, about, link, inside, drone } of countries) {
       row.addEventListener("click", ({ target }) => { if (!target.closest("a") && !String(getSelection())) location.assign(link); });
     }
   }
-  add(row, "td", inside?.join(", ") ?? "");
-  add(row, "td", drone ? drone.toLocaleString("en-CA") : "None");
+  // On a phone each of these has its heading beside it. See welcome.css.
+  add(row, "td", inside?.join(", ") ?? "").dataset.head = "Inside FluxAtlas";
+  add(row, "td", drone ? drone.toLocaleString("en-CA") : "None").dataset.head = "Pictures on OpenAerialMap";
 }
 
+// Three quarters of the countries have nothing finer than 30 m, so those wait behind a button. A search looks through all.
+const all = document.getElementById("all-countries");
+all.addEventListener("click", () => {
+  const first = [...body.rows].find((row) => row.hidden);
+  all.hidden = true;
+  filter();
+  first.scrollIntoView({ block: "center", behavior: "instant" });
+});
 function filter() {
   const wanted = plain(find.value.trim());
   let shown = 0;
   for (const row of body.rows) {
-    row.hidden = !row.dataset.name.includes(wanted);
+    row.hidden = wanted ? !row.dataset.name.includes(wanted) : row.dataset.kind === "none" && !all.hidden;
     shown += !row.hidden;
   }
   document.getElementById("count").textContent = wanted
     ? shown ? `${shown} of ${countries.length} countries and territories.` : "No country or territory has that name here."
     : `${countries.length} countries and territories. ${countries.filter(({ kind }) => kind === "open").length} have open ground heights finer than 30 m.`;
 }
+all.textContent = `Show the ${countries.filter(({ kind }) => kind === "none").length} without any too`;
+all.hidden = false;
 find.addEventListener("input", filter);
 filter();

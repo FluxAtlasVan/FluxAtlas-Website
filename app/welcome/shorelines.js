@@ -32,12 +32,14 @@ export function shorelines(map, addProtocol) {
     for (const layer of drawn.layers) map.addLayer(layer);
   }
 
-  const words = (text, retry = false) => {
+  // An explanation waits behind the dock's i, as other notes do. What is loading or failed always shows.
+  const words = (text, retry = false, explains = false) => {
     if (note.textContent !== text) note.textContent = text;
+    note.classList.toggle("note", explains);
     again.hidden = !retry;
   };
   const explain = () => words(`${here.label}. Average sea level each year, so a cliff shows its foot, not its top. ` +
-    "White: the picture's year. Dots: red where the shore moves back, blue where it moves out.");
+    "White: the picture's year. Dots: red where the shore moves back, blue where it moves out.", false, true);
 
   // The Pacific's lines come as map tiles. Australia's are fetched in refresh(), which says so itself.
   const watch = watchMap(map, () => (here?.id === "pacific" ? { "shore-pacific": "shorelines" } : {}), ({ loading, failed }) => {

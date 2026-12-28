@@ -1,6 +1,7 @@
 // "What drives erosion" on the globe: a longer ice-free season, warming permafrost, sea level rise and floods.
 // The pictures are made once by scripts/make_driver_tiles.py. See docs/what-drives-erosion.md before changing the words.
 import { statusLine, watchMap } from "../plugins/fluxatlas/map-status.js";
+import { emptyPicture, enlarged, keeper, pixels } from "../plugins/fluxatlas/smooth.js";
 
 const MADE = "/driver-tiles";
 // Colours, from little to much. The same lists are in scripts/make_driver_tiles.py.
@@ -10,6 +11,7 @@ export const [SOON, LATER] = ["#e3202f", "#ffa8a6"];
 const NAMES = { ice: "ice-free season", frost: "permafrost", flood: "floods", coast: "sea level rise" };
 const PICTURES = ["frost", "flood", "ice"]; // from the bottom up. The coast goes on top
 export const TOO_CLOSE = 12; // from here on a visitor looks at one site, and these maps are far too coarse for that
+export const ENLARGED = 3; // zooms past the last one made for which tiles are enlarged here. After that they are smooth enough for the map to do it
 const COAST_GONE = 8; // the line gives way to the floods themselves
 
 const bits = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
@@ -24,20 +26,29 @@ function openIndex(folder) {
   return indexes[folder];
 }
 
-// A tile from a folder of made pictures, for addresses such as driver://flood/z/x/y. on-top.js uses it too.
-export async function madeTile(folder, url, signal) {
+// A tile from a folder of made pictures, for addresses such as driver://flood/z/x/y. on-top.js uses it too. last is the closest
+// zoom that was made. Closer in, the pictures are enlarged here, because the map itself would leave seams between them.
+const kept = keeper(100);
+export async function madeTile(folder, url, last) {
   const [name, ...at] = url.split("://")[1].split("/");
   const [z, x, y] = at.map(Number);
-  const place = y * 2 ** z + x;
-  if (!((await openIndex(folder))[name][z][place >> 3] & (128 >> (place & 7)))) {
-    return { data: await createImageBitmap(new ImageData(1, 1)) }; // nothing here, and nobody is asked for it
-  }
-  const response = await fetch(`${folder}/${name}/${z}/${x}/${y}.webp`, { signal });
-  if (!response.ok) throw new Error(`${folder}: error ${response.status}`);
-  return { data: await response.arrayBuffer() };
+  const index = await openIndex(folder);
+  const exists = (from, column, row) => { // where there is nothing, nobody is asked for it
+    const place = row * 2 ** from + column;
+    return index[name][from][place >> 3] & (128 >> (place & 7));
+  };
+  const file = async (from, column, row) => {
+    const response = await fetch(`${folder}/${name}/${from}/${column}/${row}.webp`);
+    if (!response.ok) throw new Error(`${folder}: error ${response.status}`);
+    return response.blob();
+  };
+  if (z <= last) return { data: exists(z, x, y) ? await (await file(z, x, y)).arrayBuffer() : await emptyPicture() };
+  return { data: await enlarged({ z, x, y, last }, (from, column, row) => (exists(from, column, row)
+    ? kept(`${folder}/${name}/${from}/${column}/${row}`, async () => pixels(await file(from, column, row))) : null)) };
 }
 // For the map's protocol list.
-export const driverTile = ({ url }, { signal }) => madeTile(MADE, url, signal);
+const LAST = { ice: 5, frost: 6, flood: 8 }; // the closest zoom that was made
+export const driverTile = ({ url }) => madeTile(MADE, url, LAST[url.split("/")[2]]);
 
 export const DRIVER_LAYERS = [...PICTURES, "coast"].map((name) => `driver-${name}`);
 // The strength of each layer. The turning globe fades them in and out, see front-fade.js.
@@ -72,11 +83,10 @@ export function erosionDrivers(map, addProtocol, below) {
   function addLayers() {
     const credit = { ice: "Sea ice: Copernicus ERA5", frost: "Permafrost: Karjalainen 2018",
       flood: "Floods: JRC, Deltares", coast: "Sea level: IPCC AR6" };
-    const last = { ice: 5, frost: 6, flood: 8 }; // the closest zoom that was made
     for (const name of PICTURES) {
-      map.addSource(`driver-${name}`, { type: "raster", tileSize: 256, maxzoom: last[name], tiles: [`driver://${name}/{z}/{x}/{y}`], attribution: credit[name] });
+      map.addSource(`driver-${name}`, { type: "raster", tileSize: 256, maxzoom: LAST[name] + ENLARGED, tiles: [`driver://${name}/{z}/{x}/{y}`], attribution: credit[name] });
       map.addLayer({ id: `driver-${name}`, type: "raster", source: `driver-${name}`, maxzoom: TOO_CLOSE,
-        paint: { "raster-fade-duration": 150, ...STRENGTH[`driver-${name}`] } }, below);
+        paint: { "raster-fade-duration": 250, ...STRENGTH[`driver-${name}`] } }, below);
     }
     map.addSource("driver-coast", { type: "geojson", data: `${MADE}/coast.json`, attribution: credit.coast });
     map.addLayer({ id: "driver-coast", type: "line", source: "driver-coast", maxzoom: COAST_GONE, layout: { "line-join": "round", "line-cap": "round" }, paint: {
