@@ -14,7 +14,7 @@ export const SHORE_PANEL = `
       <p class="fluxatlas-small" data-part="shore-note"></p>
       <label>Open lines you have, such as a CoastSat result (.geojson)
         <input name="shore-lines" type="file" accept=".geojson,.json"></label>
-      <p>Or trace an edge: switch on an aerial photo under Background maps, zoom in, and follow the top of the bank.</p>
+      <p>Or trace an edge: switch on Aerial and drone photos under Maps, zoom in, and follow the top of the bank.</p>
       <label>Or open drone photos and trace on them (.jpg)
         <input name="shore-photos" type="file" accept=".jpg,.jpeg" multiple></label>
       <p class="fluxatlas-small">Use files straight from the memory card: the drone writes its place, height and direction into them. They are
@@ -133,20 +133,31 @@ export class ShorePanel {
   }
 
   listSatellites() {
-    const note = this.part("shore-note");
     const here = this.covering();
-    note.textContent = !this.input("shore-satellite").checked
+    this.tell(!this.input("shore-satellite").checked
       ? `Ready-made for ${SATELLITE_SHORES.map(({ label }) => label).join(", and ")}. Switching it on shows the providers which area you look at.`
       : !here ? "These do not cover the middle of the map. They exist for Australia and the Pacific islands so far."
         : `${here.label}. Average sea level each year, from pixels of 30 m, so a cliff shows its foot, not its top. ` +
-          `Dots: red where the shore moves back, blue where it moves out. ${here.credit}.`;
+          `${this.plain ? "" : "Dots: red where the shore moves back, blue where it moves out. "}${here.credit}.`);
     this.draw();
-    if (here?.id === "australia") this.loadAustralia(note);
+    if (here?.id === "australia") this.loadAustralia();
   }
 
-  async loadAustralia(note) {
+  // The same words here and under Maps, which has a switch for these too.
+  tell(text) {
+    this.told = text;
+    for (const note of [this.part("shore-note"), this.container.querySelector("[data-shore-note]")]) if (note) note.textContent = text;
+  }
+
+  // The dots have the colours of a height change, so they are left out while one shows.
+  hideRates(value) {
+    this.plain = value;
+    this.listSatellites();
+  }
+
+  async loadAustralia() {
     if (this.map.getZoom() < CLOSE - 1) {
-      note.textContent += " Zoom in to see them.";
+      this.tell(`${this.told} Zoom in to see them.`);
       return;
     }
     const [west, south, east, north] = this.map.getBounds().toArray().flat();
@@ -161,7 +172,7 @@ export class ShorePanel {
       this.australia = { bounds, ...found };
       this.draw();
     } catch (error) {
-      if (error.name !== "AbortError") note.textContent += ` They could not be loaded (${error.message}). Move the map to try again.`;
+      if (error.name !== "AbortError") this.tell(`${this.told} They could not be loaded (${error.message}). Move the map to try again.`);
     }
   }
 
@@ -210,11 +221,11 @@ export class ShorePanel {
     if (day) this.input("shore-year").value = day.slice(0, 4);
   }
 
-  // The client's own drone photos join the list of aerial photos.
-  async openPhotos(files) {
+  // The client's own drone photos join the list of aerial photos. note is where to say how it goes.
+  async openPhotos(files, note = this.part("shore-photos-note")) {
     if (!files.length) return;
-    const note = this.part("shore-photos-note");
-    note.replaceChildren();
+    this.opening?.terminate();
+    for (const name of ["shore-photos-note", "own-note"]) this.part(name)?.replaceChildren(); // what was said about earlier ones
     const add = (text) => note.appendChild(Object.assign(document.createElement("p"), { textContent: text }));
     const worker = this.opening = new Worker(new URL("photo-worker.js", import.meta.url), { type: "module" });
     this.input("shore-photos").value = "";
@@ -482,8 +493,9 @@ export class ShorePanel {
     const set = (id, source, layers) => {
       if (source && !map.getSource(id)) map.addSource(id, source);
       for (const layer of layers) {
-        if (!source && map.getLayer(layer.id)) map.removeLayer(layer.id);
-        if (source && !map.getLayer(layer.id)) {
+        const shows = source && !(this.plain && layer.id.endsWith("-dots"));
+        if (!shows && map.getLayer(layer.id)) map.removeLayer(layer.id);
+        if (shows && !map.getLayer(layer.id)) {
           const above = map.getStyle().layers.find((other) => other.id.startsWith("fluxatlas-draw-"))?.id;
           map.addLayer({ source: id, ...layer }, above);
         }

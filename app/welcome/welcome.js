@@ -1,4 +1,5 @@
 // The public page. The workbench is the real app, opened in a frame over this page.
+import { headStart } from "./head-start.js";
 import { fader } from "./fade.js";
 import { statusLine } from "../plugins/fluxatlas/map-status.js";
 
@@ -247,6 +248,8 @@ new IntersectionObserver(async ([entry], observer) => {
 const toGlobe = () => { if (location.hash.startsWith("#explore/")) globe.scrollIntoView({ behavior: "instant" }); };
 window.addEventListener("popstate", toGlobe);
 toGlobe();
+
+headStart(here("../"), document.querySelectorAll("[data-open], #try-surveys, #files"), () => Boolean(frames.own || frames.sample || frames.undercut));
 
 // Someone who came straight to the workbench's address, or reloaded it.
 const [asked, kind = "own"] = location.hash.match(PLACE) ?? [];

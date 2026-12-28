@@ -1,7 +1,7 @@
 // The spinning globe, and what public data exists at a place the visitor chooses.
 import * as maplibregl from "./maplibre/maplibre-gl.mjs";
 import { providersAt, searchTerrain } from "../plugins/fluxatlas/providers.js";
-import { RELIEF, SATELLITE, WATER, depth, depthTile, landColours, reliefTile } from "../plugins/fluxatlas/surroundings.js";
+import { EARTH, RELIEF, SATELLITE, WATER, depth, depthTile, landColours, reliefTile } from "../plugins/fluxatlas/surroundings.js";
 import { addBearings } from "./bearings.js";
 import { FRONT_LAYERS, TOO_CLOSE, erosionDrivers } from "./drivers.js";
 import { FADE_MS, fader } from "./fade.js";
@@ -10,7 +10,6 @@ import { frontFade } from "./front-fade.js";
 import { fromHash, globeAddress } from "./globe-address.js";
 import { lowGround } from "./low-ground.js";
 import { onTop } from "./on-top.js";
-import { pastTile, pictureHistory } from "./history.js";
 import { shorelines } from "./shorelines.js";
 import { yearsWithHeights } from "./lidar.js";
 import { setsAt, usCoastSets } from "../plugins/fluxatlas/us-coast.js";
@@ -18,6 +17,7 @@ import { placeSearch } from "../plugins/fluxatlas/find-place.js";
 import { waterNear, waterTile } from "../plugins/fluxatlas/water.js";
 import { uploadPanel } from "./upload.js";
 import { joined, statusLine, watchMap } from "../plugins/fluxatlas/map-status.js";
+import { pastTile, pictureHistory } from "../plugins/fluxatlas/years.js";
 
 const $ = (selector) => document.querySelector(selector);
 const here = (path) => new URL(path, import.meta.url).href;
@@ -51,7 +51,6 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
   maplibregl.addProtocol("gem15", reliefTile);
   maplibregl.addProtocol("gebco", depthTile);
   maplibregl.addProtocol("past", pastTile);
-  const raster = (tiles, maxzoom, attribution) => ({ type: "raster", tiles: [tiles], tileSize: 256, maxzoom, attribution });
   const map = new maplibregl.Map({
     container: "map", center: [-70, 28], zoom: startZoom(), maxZoom: 18, attributionControl: false,
     style: {
@@ -59,7 +58,7 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
       projection: { type: "globe" },
       sky: { "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 6, 0] },
       sources: {
-        earth: raster("https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg", 8, "NASA Blue Marble"),
+        earth: EARTH,
         close: SATELLITE,
         depth: depth("dark"),
         relief: RELIEF,
@@ -116,13 +115,13 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
   const dock = globeDock();
 
   // Back and Forward open and close the globe too. They have changed the address already.
-  const address = globeAddress(() => ({ map: stop ?? base, top: [...top.shown, ...waterName()], center: map.getCenter().wrap().toArray(), zoom: map.getZoom() }),
+  const address = globeAddress(() => ({ map: stop ?? base, top: [...top.shown, ...waterName(), ...(shoresOn() === "top" ? ["shores"] : [])], center: map.getCenter().wrap().toArray(), zoom: map.getZoom() }),
     (hash) => {
       const found = arrival(hash);
       if (!workbenchOpen() && Boolean(found) !== exploring) explore(Boolean(found), found);
     });
   const arrival = (hash) => fromHash(hash, [...document.querySelectorAll("[data-base]")].map(({ dataset }) => dataset.base).concat("montt", "delta"),
-    [...document.querySelectorAll("[data-top]")].map(({ dataset }) => dataset.top).concat("water", "nowater"));
+    [...document.querySelectorAll("[data-top]")].map(({ dataset }) => dataset.top).concat("water", "nowater", "shores"));
 
   // found is what the address asks for, when the globe is opened or closed by the address.
   function explore(on, found) {
@@ -143,7 +142,8 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
       if (found) {
         if (found.map === "delta" || found.map === "montt") showStop(found.map);
         else base = found.map;
-        top.choose(found.top.filter((name) => !/water$/.test(name)));
+        top.choose(found.top.filter((name) => !/water$|^shores$/.test(name)));
+        lined = found.top.includes("shores");
         if (base === "low") { if (found.top.includes("water")) low.choose("change"); }
         else if (base === "drivers") wet.drivers = found.top.includes("water");
         else if (!stop && base !== "years") wet.satellite = !found.top.includes("nowater");
@@ -171,7 +171,7 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
     workbenchOpen,
     open(files, more) {
       const { lng, lat } = map.getCenter();
-      openWorkbench("own", files, { ...more, view: { center: [lng, lat], zoom: map.getZoom() } });
+      openWorkbench("own", files, { ...more, view: { center: [lng, lat], zoom: map.getZoom(), maps: mapsHere() } });
       setTimeout(() => closeUpload(true), still ? 0 : 700); // once the workbench covers it
     },
   });
@@ -187,7 +187,7 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
   // Two public surveys of the place in view, and no scan.
   function compareSurveys() {
     const { lng, lat } = map.getCenter();
-    openWorkbench("own", [], { surveys: true, view: { center: [lng, lat], zoom: map.getZoom() } });
+    openWorkbench("own", [], { surveys: true, view: { center: [lng, lat], zoom: map.getZoom(), maps: mapsHere() } });
   }
   function backTo(place) {
     $("#leave span").textContent = ` Back to the ${place}`; // hidden on a phone, where there is only the arrow
@@ -227,8 +227,22 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
     });
   }
 
-  const shores = shorelines(map, maplibregl.addProtocol);
-  const past = pictureHistory(map, "depth", (year) => shores.picture(year));
+  const shores = shorelines(map, maplibregl.addProtocol, () => showBase());
+  let lined = false; // whether the yearly shorelines lie on top. "Through the years" has its own tick box for them
+  const past = pictureHistory(map, { find: (name) => $(name === "bar" ? "#history" : `#history-${name}`), draw: drawPast, onYear: (year) => shores.picture(year) });
+  // A tile beyond the edge of a picture is an error too, and years.js looks after those.
+  map.on("error", ({ sourceId, error }) => { if (!sourceId?.startsWith("past-")) console.error(error); });
+  let pastThere = [];
+  function drawPast(pictures) {
+    const ids = pictures.map(({ id }) => `past-${id}`);
+    for (const id of pastThere.filter((one) => !ids.includes(one))) { map.removeLayer(id); map.removeSource(id); }
+    for (const [i, id] of ids.entries()) {
+      if (pastThere.includes(id)) { map.moveLayer(id, "depth"); continue; }
+      map.addSource(id, pictures[i].source);
+      map.addLayer({ id, type: "raster", source: id, paint: { "raster-fade-duration": 0 } }, "depth");
+    }
+    pastThere = ids;
+  }
   const low = lowGround(map, maplibregl.addProtocol, "water", () => {
     if (low.showsMore) top.dropGrowth();
     showBase();
@@ -276,12 +290,25 @@ export async function startGlobe({ openWorkbench, prepareWorkbench, workbenchOpe
     else showBase();
     refresh();
   });
+  const shoresOn = () => (!exploring || stop ? null : base === "years" ? "years" : lined ? "top" : null);
+  $("#shores-top").addEventListener("click", ({ currentTarget }) => {
+    const on = currentTarget.getAttribute("aria-pressed") !== "true";
+    if (base === "years" && !stop) shores.inYears = on;
+    else lined = on;
+    if (stop) showStop(null); // showBase comes with it
+    else showBase();
+    refresh();
+  });
+  // What the workbench can show of this, for when it opens from here.
+  const mapsHere = () => [!stop && ["relief", "low", "years"].includes(base) ? base : "satellite",
+    ...(!stop && base !== "years" && !top.growing && wetHere() ? ["water"] : []), ...(shoresOn() === "top" || (shoresOn() === "years" && shores.inYears) ? ["shores"] : [])];
   const ownPictures = () => base === "years" || base === "low" || base === "drivers"; // these leave no room for a stop
   function showBase() {
     if (stop && ownPictures()) base = "satellite"; // a stop has its own pictures
     const years = base === "years";
     past.set(years);
-    shores.set(years);
+    shores.set(shoresOn());
+    $("#shores-top").setAttribute("aria-pressed", shoresOn() === "top" || (shoresOn() === "years" && shores.inYears));
     globe.classList.toggle("years", years);
     const heights = base === "low";
     low.set(heights);

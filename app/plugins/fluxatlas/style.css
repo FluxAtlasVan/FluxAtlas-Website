@@ -165,3 +165,26 @@ aside:has(.fluxatlas) button[aria-label="Detach as a movable panel"] { display: 
 .fluxatlas-moved button { width: 100%; margin: 3px 0; text-align: left; }
 .fluxatlas-fade { display: flex; gap: 8px; align-items: center; }
 .fluxatlas-fade input { flex: 1; min-width: 0; }
+
+/* Maps: one of the first, and any of the others on top. They look like the menu of the globe. */
+.fluxatlas-bases { display: grid; gap: 2px; margin: 8px 0; }
+.fluxatlas .fluxatlas-bases label { position: relative; margin: 0; padding: 7px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.35; cursor: pointer; }
+.fluxatlas-bases strong { display: block; font-size: 14px; font-weight: 600; }
+.fluxatlas-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fluxatlas .fluxatlas-chips label { position: relative; margin: 0; padding: 5px 12px; border: 1px solid rgb(128 128 128 / 0.6); border-radius: 18px; line-height: 1.4; cursor: pointer; }
+/* The real control lies over its label, unseen, so that it works with a keyboard and a screen reader. */
+.fluxatlas :is(.fluxatlas-bases, .fluxatlas-chips) input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+@media (hover: hover) { .fluxatlas :is(.fluxatlas-bases, .fluxatlas-chips) label:hover { background: rgb(128 128 128 / 0.15); } }
+.fluxatlas :is(.fluxatlas-bases, .fluxatlas-chips) label:has(:checked) { background: #14171a; border-color: #14171a; color: #fff; }
+.dark .fluxatlas :is(.fluxatlas-bases, .fluxatlas-chips) label:has(:checked) { background: #fff; border-color: #fff; color: #14171a; }
+.fluxatlas :is(.fluxatlas-bases, .fluxatlas-chips) label:has(:focus-visible) { outline: 2px solid #2370cd; outline-offset: 2px; }
+.fluxatlas :is(.fluxatlas-bases, .fluxatlas-chips) label:has(:disabled) { opacity: 0.45; }
+.fluxatlas :is(.fluxatlas-bases, .fluxatlas-chips) :disabled { cursor: default; }
+.fluxatlas .fluxatlas-group { margin: 12px 0 6px; font-size: 13px; opacity: 0.75; }
+.fluxatlas-scale { height: 10px; border-radius: 3px; }
+.fluxatlas-marks { position: relative; height: 18px; font-size: 11px; opacity: 0.75; }
+.fluxatlas-marks span { position: absolute; }
+.fluxatlas-steps { display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+.fluxatlas-steps input { flex: 1; min-width: 50px; }
+.fluxatlas-steps button { padding: 4px 8px; }
+.fluxatlas-years.empty .fluxatlas-steps { display: none; }

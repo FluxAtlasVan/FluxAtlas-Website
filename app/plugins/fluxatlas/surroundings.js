@@ -1,6 +1,7 @@
 // Public background maps, shared by the workbench and the public page. Each provider can see which
 // area is being looked at, which the workbench says beside its switches for them.
 // They are for finding your way, not for comparing scans with. Aerial photos are in photos.js.
+import { LOW_SHADE, SEA_LAYER, SEA_SOURCE, lowSource } from "./above-water.js";
 import { WATER_MAX_ZOOM } from "./water.js";
 
 const GEM15 = "https://data.source.coop/portolan-mirrors/gem-15-catalog/gem-15/terrain/gem-15-dsm-terrarium.pmtiles";
@@ -8,6 +9,12 @@ const GEBCO = "https://wms.gebco.net/mapserv?service=WMS&request=GetMap&version=
   "&crs=EPSG:3857&width=256&height=256&format=image/png&bbox=";
 const TILE = 256; // pixels
 
+// The Earth from far away. The sharper pictures below take over between zoom 7 and 9.
+export const EARTH = {
+  type: "raster", tileSize: 256, maxzoom: 8,
+  tiles: ["https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg"],
+  attribution: "NASA Blue Marble",
+};
 export const SATELLITE = {
   type: "raster", tileSize: 256, minzoom: 7, maxzoom: 14,
   tiles: ["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg"],
@@ -39,16 +46,24 @@ export const depth = (shade) => ({
 export const landColours = (stops) => ["interpolate", ["linear"], ["elevation"], -1, "rgba(0,0,0,0)",
   ...stops.flatMap(([metres, colour]) => [metres, colour])];
 
-// The workbench's maps, bottom to top. choice is the switch in the panel that each belongs to.
-export const MAP_SOURCES = { "map-satellite": SATELLITE, "map-relief": RELIEF, "map-depth": depth("light"), "map-water": WATER, "map-lidar": LIDAR,
+// The workbench's maps, bottom to top. choice is the switch in the panel that each belongs to, or a list of them.
+// One of BASES shows at a time, as on the globe. The others go on top.
+export const BASES = ["satellite", "relief", "low", "years"];
+export const MAP_SOURCES = { "map-earth": EARTH, "map-satellite": SATELLITE, "map-relief": RELIEF, "map-depth": depth("light"), "map-water": WATER, "map-lidar": LIDAR,
+  "map-low": lowSource("height"), "map-sea": SEA_SOURCE, "map-low-relief": LIDAR,
   "map-streets": { type: "vector", url: "https://tiles.openfreemap.org/planet" } }; // roads and buildings from OpenStreetMap
 export const MAP_LAYERS = [
   { choice: "relief", id: "map-depth", type: "raster", source: "map-depth" },
   { choice: "relief", id: "map-land", type: "color-relief", source: "map-relief", paint: {
     "color-relief-color": landColours([[0, "#d9dfd0"], [300, "#e4dfcb"], [1500, "#cfc2ab"], [4000, "#f4f3f1"]]) } },
-  // The satellite picture is only sharp enough to be useful from closer in.
-  { choice: "satellite", id: "map-satellite", type: "raster", source: "map-satellite", minzoom: 7, paint: {
+  { choice: ["satellite", "years"], id: "map-earth", type: "raster", source: "map-earth" },
+  // This one is only sharp enough to be useful from closer in.
+  { choice: ["satellite", "years"], id: "map-satellite", type: "raster", source: "map-satellite", minzoom: 7, paint: {
     "raster-opacity": ["interpolate", ["linear"], ["zoom"], 7, 0, 9, 1] } },
+  { choice: "low", id: "map-low-earth", type: "raster", source: "map-earth", paint: { "raster-brightness-max": 0.45 } }, // where there are no heights
+  { choice: "low", id: "map-low", type: "raster", source: "map-low" },
+  { choice: "low", id: "map-sea", source: "map-sea", ...SEA_LAYER },
+  { choice: "low", id: "map-low-shade", source: "map-low-relief", ...LOW_SHADE },
   { choice: "relief", id: "map-shade", type: "hillshade", source: "map-relief", paint: { "hillshade-exaggeration": 0.35 } },
   { choice: "lidar", id: "map-lidar", type: "hillshade", source: "map-lidar", minzoom: 11, paint: { "hillshade-exaggeration": 0.5 } },
   { choice: "water", id: "map-water", type: "raster", source: "map-water" },

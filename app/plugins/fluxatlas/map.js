@@ -66,16 +66,21 @@ export class SiteMap {
   background(sources, layers, wanted) {
     const map = this.getMap();
     if (!map?.getStyle()) return;
-    let above = map.getStyle().layers.find(({ id }) => /^(fluxatlas|shore)-/.test(id))?.id; // ours, and the lines of old shores
+    const ids = map.getStyle().layers.map(({ id }) => id);
+    const shown = layers.filter(({ choice }) => [choice].flat().some((one) => wanted.has(one)));
+    let above = ids.find((id) => /^(fluxatlas|shore)-/.test(id)); // ours, and the lines of old shores
+    let highest = above ? ids.indexOf(above) : ids.length;
     for (const { choice, ...layer } of layers.toReversed()) { // from the top down
-      const there = Boolean(map.getLayer(layer.id));
-      if (wanted.has(choice)) {
+      const at = ids.indexOf(layer.id);
+      if (shown.some(({ id }) => id === layer.id)) {
         if (!map.getSource(layer.source)) map.addSource(layer.source, sources[layer.source]);
-        if (!there) map.addLayer(layer, above);
+        if (at < 0) map.addLayer(layer, above);
+        else if (at > highest) map.moveLayer(layer.id, above); // two pictures of "Through the years" may change places
+        else highest = at;
         above = layer.id;
-      } else if (there) map.removeLayer(layer.id);
+      } else if (at >= 0) map.removeLayer(layer.id);
     }
-    const used = new Set(layers.filter(({ choice }) => wanted.has(choice)).map(({ source }) => source));
+    const used = new Set(shown.map(({ source }) => source));
     for (const id of Object.keys(sources)) if (!used.has(id) && map.getSource(id)) map.removeSource(id);
   }
 

@@ -1,15 +1,18 @@
-// Draws yearly satellite shorelines over the pictures in history.js, with the line of the picture's year on top.
+// Draws yearly satellite shorelines on the globe: over "Through the years", with the line of the picture's year on top, or over
+// another map when "Yearly shorelines" is switched on.
 import { watchMap } from "../plugins/fluxatlas/map-status.js";
 import { australianShores, pacificTile, shoreLayers, shoresAt } from "../plugins/fluxatlas/satellite-shores.js";
 
 const LOADS_FROM = 12; // Australia sends whole lines, so a wider view would be slow
 const $ = (selector) => document.querySelector(selector);
 
-export function shorelines(map, addProtocol) {
+// changed is told when the tick box in "Through the years" is used.
+export function shorelines(map, addProtocol, changed) {
   addProtocol("pacific", pacificTile);
-  const [box, part, note] = [$("#history-shores"), $("#history-shore"), $("#history-shore-note")];
-  const again = $("#history-shore-again");
-  let on = false;
+  const [box, part, own] = [$("#history-shores"), $("#history-shore"), $("#shores")];
+  const notes = [$("#history-shore-note"), $("#shores-note")]; // one for each place where the lines can be switched on
+  const agains = [$("#history-shore-again"), $("#shores-again")];
+  let mode = null; // "years", "top" for over another map, or null
   let year = null;
   let here = null; // the agency whose lines cover the middle of the map
   let drawn = null; // { id, sources, layers } on the map
@@ -34,12 +37,14 @@ export function shorelines(map, addProtocol) {
 
   // An explanation waits behind the dock's i, as other notes do. What is loading or failed always shows.
   const words = (text, retry = false, explains = false) => {
-    if (note.textContent !== text) note.textContent = text;
-    note.classList.toggle("note", explains);
-    again.hidden = !retry;
+    for (const note of notes) {
+      if (note.textContent !== text) note.textContent = text;
+      note.classList.toggle("note", explains);
+    }
+    for (const again of agains) again.hidden = !retry;
   };
   const explain = () => words(`${here.label}. Average sea level each year, so a cliff shows its foot, not its top. ` +
-    "White: the picture's year. Dots: red where the shore moves back, blue where it moves out.", false, true);
+    `${mode === "years" ? "White: the picture's year. " : ""}Dots: red where the shore moves back, blue where it moves out.`, false, true);
 
   // The Pacific's lines come as map tiles. Australia's are fetched in refresh(), which says so itself.
   const watch = watchMap(map, () => (here?.id === "pacific" ? { "shore-pacific": "shorelines" } : {}), ({ loading, failed }) => {
@@ -48,28 +53,31 @@ export function shorelines(map, addProtocol) {
     else if (failed.length) words("Some of the shorelines could not be loaded.", true);
     else explain();
   });
-  again.addEventListener("click", () => (here?.id === "pacific" ? watch.retry() : refresh()));
+  for (const again of agains) again.addEventListener("click", () => (here?.id === "pacific" ? watch.retry() : refresh()));
 
   async function refresh() {
     const { lng, lat } = map.getCenter().wrap();
-    const covering = on && map.getZoom() >= LOADS_FROM ? shoresAt([lng, lat]) : null;
-    part.hidden = !covering;
-    if (!covering || !box.checked) {
+    const close = map.getZoom() >= LOADS_FROM;
+    const covering = mode && close ? shoresAt([lng, lat]) : null;
+    part.hidden = mode !== "years" || !covering;
+    own.hidden = mode !== "top";
+    if (!covering || (mode === "years" && !box.checked)) {
       asking?.abort();
       clear();
       here = null;
-      return words("");
+      return words(mode !== "top" ? "" : close ? "None here. They exist for Australia and the Pacific islands so far."
+        : "Zoom in to a shore in Australia or the Pacific islands to see them.");
     }
-    const changed = covering !== here;
+    const moved = covering !== here;
     here = covering;
     if (here.id === "pacific") {
-      if (changed || !drawn) draw();
+      if (moved || !drawn) draw();
       return watch.check();
     }
     const [west, south, east, north] = map.getBounds().toArray().flat();
     const [w, s, e, n] = loaded?.bounds ?? [0, 0, 0, 0];
     if (west >= w && south >= s && east <= e && north <= n) {
-      if (changed || !drawn) draw();
+      if (moved || !drawn) draw();
       return explain();
     }
     const [x, y] = [(east - west) / 4, (north - south) / 4];
@@ -88,10 +96,17 @@ export function shorelines(map, addProtocol) {
     }
   }
 
-  box.addEventListener("change", refresh);
+  box.addEventListener("change", () => { refresh(); changed(); });
   map.on("moveend", refresh);
   return {
-    set(value) { on = value; refresh(); },
+    // "years", "top" or null.
+    set(value) {
+      if (value === mode) return;
+      mode = value;
+      refresh();
+    },
+    get inYears() { return box.checked; },
+    set inYears(value) { box.checked = value; refresh(); },
     // The year of the picture on the map, or null when it is not from one year.
     picture(value) {
       year = value;

@@ -1,7 +1,7 @@
 // Satellite pictures of a place since 1984, one for each year, from Microsoft's Planetary Computer. It needs no key.
 // Its pictures are Landsat (30 m squares, US Geological Survey, public domain) and Sentinel-2 (10 m squares, since
 // 2015, European Union). Microsoft calls it a preview and promises no service, so the page must work without it.
-// Nothing here touches the page, so it can be tested without a browser. landing/history.js has the buttons.
+// Nothing here touches the page, so it can be tested without a browser. years.js has the buttons.
 import { inside } from "./areas.js";
 import { photosAt } from "./photos.js";
 

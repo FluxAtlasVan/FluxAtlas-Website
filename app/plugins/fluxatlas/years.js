@@ -1,12 +1,11 @@
-// The bar under the globe that steps through pictures of one place, year by year. What there is to see comes from
-// satellites.js; this file has the slider, the buttons and the map layers.
-import { picturesAt, view } from "../plugins/fluxatlas/satellites.js";
-import { asPicture, cellPixels, marginFor, pixels, smoothColours } from "../plugins/fluxatlas/smooth.js";
+// "Through the years": a bar that steps through pictures of one place, year by year, on the globe and in the workbench.
+// What there is to see comes from satellites.js; this file has the slider and the buttons.
+import { picturesAt, view } from "./satellites.js";
+import { asPicture, cellPixels, marginFor, pixels, smoothColours } from "./smooth.js";
 
 const CLOSE = 11; // the zoom from which one place is in view
 const MOVED_KM = 4; // further than this from where we last asked, ask again
 const PLAY_MS = 1800; // on each picture, once it has loaded
-const $ = (selector) => document.querySelector(selector);
 
 const WIDE = 512; // pixels in a tile of these pictures
 
@@ -25,39 +24,36 @@ export async function pastTile({ url }, { signal }) {
   return { data: await asPicture(smoothColours(await pixels(await response.blob(), side), side, WIDE, cell, 1), WIDE) };
 }
 
-// below is the layer that the pictures go under. onYear is told the year of each picture, or null if it is not known.
-export function pictureHistory(map, below, onYear) {
-  const [bar, slider, title, about, play, another] = ["", "-slider", "-title", "-about", "-play", "-another"].map((name) => $(`#history${name}`));
-  const again = $("#history-again");
+// find(name) gives the parts of the bar. draw(pictures) puts exactly these on the map, each { id, source }, the last on top.
+// onYear is told the year of each picture, or null if it is not known.
+export function pictureHistory(map, { find, draw, onYear = () => {} }) {
+  const [bar, slider, title, about, play, another, again, first, last] =
+    ["bar", "slider", "title", "about", "play", "another", "again", "first", "last"].map(find);
   let on = false;
   let place = null; // where the pictures are of
   let stops = [];
   let failed = false;
   let day = 0; // which of the year's pictures
   let wanted = Infinity; // the time to stay near when the place changes. Starts with the newest
-  let shown = []; // ids on the map. The last is on top
+  let shown = []; // the pictures on the map. The last is on top
   let asking = null;
   let playing = false;
   let timer;
   const arrived = new Set(); // ids of pictures of which at least one tile came
 
   // A tile beyond the edge of a picture is an error too, so an error matters only when nothing came at all.
-  map.on("sourcedata", ({ sourceId, tile }) => {
+  const note = ({ sourceId, tile }) => {
     if (sourceId?.startsWith("past-") && tile?.state === "loaded") arrived.add(sourceId.slice("past-".length));
-  });
-  map.on("error", ({ sourceId, error }) => { if (!sourceId?.startsWith("past-")) console.error(error); });
+  };
+  map.on("sourcedata", note);
 
   const far = ([lng, lat]) => !place || Math.hypot((lng - place[0]) * Math.cos((lat * Math.PI) / 180), lat - place[1]) * 111 > MOVED_KM;
   const centre = () => { const { lng, lat } = map.getCenter().wrap(); return [lng, lat]; };
-  const layer = (id) => `past-${id}`;
 
   function clear(keep = []) {
-    for (const id of shown.filter((one) => !keep.includes(one))) {
-      map.removeLayer(layer(id));
-      map.removeSource(layer(id));
-      arrived.delete(id);
-    }
-    shown = shown.filter((id) => keep.includes(id));
+    for (const { id } of shown) if (!keep.includes(id)) arrived.delete(id);
+    shown = shown.filter(({ id }) => keep.includes(id));
+    draw(shown);
   }
 
   function say(heading, text, retry = false) {
@@ -67,14 +63,11 @@ export function pictureHistory(map, below, onYear) {
   }
 
   function add({ id, source, metres }) {
-    if (!shown.includes(id)) {
-      // Aerial photos have no metres. They are sharp already.
-      map.addSource(layer(id), metres ? { ...source, tiles: source.tiles.map((address) => `past://${metres}/{z}/{x}/{y}/${address}`) } : source);
-      map.addLayer({ id: layer(id), type: "raster", source: layer(id), paint: { "raster-fade-duration": 0 } }, below);
-    } else {
-      map.moveLayer(layer(id), below);
-    }
-    shown = [...shown.filter((one) => one !== id), id];
+    // Aerial photos have no metres. They are sharp already.
+    const picture = shown.find((one) => one.id === id)
+      ?? { id, source: metres ? { ...source, tiles: source.tiles.map((address) => `past://${metres}/{z}/{x}/{y}/${address}`) } : source };
+    shown = [...shown.filter((one) => one !== picture), picture];
+    draw(shown);
   }
 
   // The picture before stays underneath until the new one has loaded, so that the map does not flash.
@@ -86,11 +79,11 @@ export function pictureHistory(map, below, onYear) {
     another.hidden = !(stop.pictures?.length > 1);
     say(stop.title, `${now.about} Loading…`);
     onYear(/^\d{4}$/.test(stop.title) ? Number(stop.title) : null);
-    const before = shown.at(-1);
+    const before = shown.at(-1)?.id;
     clear([before, now.id]);
     add(now);
     map.once("idle", () => {
-      if (!on || shown.at(-1) !== now.id) return; // another picture was chosen meanwhile
+      if (!on || shown.at(-1)?.id !== now.id) return; // another picture was chosen meanwhile
       clear([now.id]);
       if (!arrived.has(now.id)) say(stop.title, "This picture could not be drawn. Try another day or year.", true);
       else say(stop.title, now.about + (failed ? " Some satellites could not be reached." : ""));
@@ -150,8 +143,8 @@ export function pictureHistory(map, below, onYear) {
     }
     bar.classList.remove("empty");
     slider.max = stops.length - 1;
-    $("#history-first").textContent = stops[0].title;
-    $("#history-last").textContent = stops.at(-1).title;
+    first.textContent = stops[0].title;
+    last.textContent = stops.at(-1).title;
     const distance = ({ when }) => (when === wanted ? 0 : Math.abs(Math.min(when, 9999) - Math.min(wanted, 9999)));
     slider.value = stops.reduce((best, stop, i) => (distance(stop) <= distance(stops[best]) ? i : best), 0);
     day = 0;
@@ -185,6 +178,14 @@ export function pictureHistory(map, below, onYear) {
       bar.hidden = !on;
       if (on) look();
       else idle("", "");
+    },
+    // Lets go of the map.
+    close() {
+      on = false;
+      asking?.abort();
+      clearTimeout(timer);
+      map.off("sourcedata", note);
+      map.off("moveend", look);
     },
   };
 }

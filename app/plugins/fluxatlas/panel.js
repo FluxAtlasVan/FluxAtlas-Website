@@ -1,4 +1,5 @@
 // The steps a client follows: scan, baseline, stable ground, alignment, measuring.
+import { lowTile, scaleColours, scaleMarks, withoutHeights } from "./above-water.js";
 import { wayMoved } from "./arrow.js";
 import { EARLIEST, dateFromName, isPossible, today } from "./dates.js";
 import { Drawer, SiteMap } from "./map.js";
@@ -11,11 +12,12 @@ import { BLUFF_PANEL, BluffPanel } from "./bluff-panel.js";
 import { drawHistory, historyCsv, historyFile, historyWords, siteBaseline } from "./history.js";
 import { PAIR_PANEL, SurveyPair, rateWords, surveyName } from "./survey-pair.js";
 import { joined, statusLine, watchMap } from "./map-status.js";
-import { MAP_LAYERS, MAP_SOURCES, depthTile, reliefTile, structuresIn } from "./surroundings.js";
+import { BASES, MAP_LAYERS, MAP_SOURCES, depthTile, reliefTile, structuresIn } from "./surroundings.js";
 import { placeSearch } from "./find-place.js";
 import { openView } from "./view3d.js";
 import { waterTile } from "./water.js";
 import { bankWords, comparisonWords, distanceWords, EMAIL, movedCsv, movedWords, partsWords, refusalEmail, rounded, stretchCsv, stretchWords, waterWords } from "./words.js";
+import { pastTile, pictureHistory } from "./years.js";
 
 const CLOSE_ENOUGH = 13; // zoom
 
@@ -47,30 +49,54 @@ const PANEL = `
 
     <section>
       <details data-part="maps">
-      <summary><strong>Background maps</strong></summary>
-      <label class="fluxatlas-inline"><input type="checkbox" data-map="relief"> Relief and sea floor</label>
-      <label class="fluxatlas-inline"><input type="checkbox" data-map="satellite"> Satellite, once you zoom in</label>
-      <label class="fluxatlas-inline"><input type="checkbox" data-map="photos"> Aerial photos, close up</label>
-      <select data-part="photo" aria-label="Aerial photo" hidden></select>
-      <p class="fluxatlas-small" data-part="photo-note" hidden></p>
-      <label class="fluxatlas-inline"><input type="checkbox" data-map="lidar"> Shaded lidar ground, close up</label>
-      <label class="fluxatlas-inline"><input type="checkbox" data-map="water"> Water change, 1984 to 2021</label>
+      <summary><strong>Maps</strong></summary>
+      <div class="fluxatlas-bases" role="radiogroup" aria-label="Map">
+        ${[["satellite", "Satellite", "Pictures from space"], ["relief", "Relief", "Land and sea floor"],
+    ["low", "Height above water", "How far each place is above its river or sea"],
+    ["years", "Through the years", "Satellite pictures of one place since 1984"], ["none", "No map", "Contacts no map provider"],
+  ].map(([name, title, about]) => `<label><input type="radio" name="fluxatlas-base" data-map="${name}"><strong>${title}</strong>${about}</label>`).join("")}
+      </div>
+      <div data-part="low-key" hidden>
+        <div class="fluxatlas-scale" role="img" aria-label="Colour scale: bright is low, dark is high"></div><div class="fluxatlas-marks" aria-hidden="true"></div>
+        <p class="fluxatlas-small"><strong>Not a flood map.</strong> It leaves out dikes, rain, tides and storm surge. The nearest water can be
+          a small ditch, and heights include trees and roofs. <span data-part="low-note" role="status"></span></p>
+      </div>
+      <div class="fluxatlas-years empty" data-part="years-bar" hidden>
+        <p role="status"><strong data-part="years-title"></strong> <span data-part="years-about"></span></p>
+        <button type="button" data-part="years-again" hidden>Try again</button>
+        <div class="fluxatlas-steps"><button type="button" data-part="years-play">Play</button> <span data-part="years-first"></span>
+          <input type="range" data-part="years-slider" min="0" max="0" step="1" aria-label="Year of the picture"> <span data-part="years-last"></span>
+          <button type="button" data-part="years-another">Another day</button></div>
+      </div>
+      <p class="fluxatlas-group" id="fluxatlas-top">On top</p>
+      <div class="fluxatlas-chips" role="group" aria-labelledby="fluxatlas-top">
+        <label><input type="checkbox" data-map="water">Water change</label>
+        <label><input type="checkbox" data-part="shores-top">Yearly shorelines</label>
+      </div>
       <p class="fluxatlas-small" data-part="water-key" hidden><span class="fluxatlas-spread">Water spread</span>
-        <span class="fluxatlas-withdrew">Water withdrew</span></p>
-      <label class="fluxatlas-inline"><input type="checkbox" data-map="streets"> Roads and buildings, close up</label>
-      <p class="fluxatlas-small" data-part="map-note"></p>
-      <p class="fluxatlas-small">For finding your way, not for measuring: they are metres out of place in parts, old
-        photos most of all. The map
-        providers can see which area you look at, including around a scan, but never the scan. To keep a place
-        private, untick them all before you open it.</p>
-      <label>Or your own picture: a drone or satellite GeoTIFF (.tif)
-        <input name="image" type="file" accept=".tif,.tiff"></label>
+        <span class="fluxatlas-withdrew">Water withdrew</span> 1984 to 2021</p>
+      <div data-part="shores-key" hidden><p class="fluxatlas-shore-key"><span>Oldest</span><i></i><span>Newest</span></p>
+        <p class="fluxatlas-small" data-shore-note></p></div>
+      <p class="fluxatlas-small" data-part="map-note" role="status"></p>
+      <p class="fluxatlas-group" id="fluxatlas-close">Close up</p>
+      <div class="fluxatlas-chips" role="group" aria-labelledby="fluxatlas-close">
+        <label><input type="checkbox" data-map="photos">Aerial and drone photos</label>
+        <label><input type="checkbox" data-map="lidar">Shaded lidar</label>
+        <label><input type="checkbox" data-map="streets">Roads and buildings</label>
+        <label title="A drone or satellite GeoTIFF (.tif), or drone photos (.jpg)">Your own picture…<input name="image" type="file" accept=".tif,.tiff,.jpg,.jpeg" multiple></label>
+      </div>
+      <p class="fluxatlas-small" data-part="close-note" hidden></p>
+      <select data-part="photo" aria-label="Aerial or drone photo" hidden></select>
+      <p class="fluxatlas-small" data-part="photo-note" hidden></p>
       <div data-part="image-tools" hidden>
         <button type="button" data-action="sharpen">Sharpen this view</button>
         <button type="button" data-action="swap">Swap red and blue</button>
         <button type="button" data-action="remove-image">Remove</button>
       </div>
       <p data-part="image-info"></p>
+      <div class="fluxatlas-small" data-part="own-note" role="status"></div>
+      <p class="fluxatlas-small">For finding your way, not for measuring: maps can be metres out of place, old photos most of all. Map
+        providers can see the area you view, never your scan. Placing a drone photo of yours (.jpg) also asks for public pictures of its area.</p>
       <details class="fluxatlas-small"><summary>Where to get a newer or sharper picture</summary>
         <p>To buy: <a href="https://explore.skywatch.com" target="_blank" rel="noopener">SkyWatch</a>,
           <a href="https://app.skyfi.com" target="_blank" rel="noopener">SkyFi</a> and
@@ -91,7 +117,7 @@ ${SHORE_PANEL}${PAIR_PANEL}${BLUFF_PANEL}
       <summary><h3>1. Scan</h3> <span data-part="done-1"></span></summary>
       <label>Scan (.las, .laz), or a model (.glb, .ply, .obj) in metres <input name="scan" type="file" accept=".las,.laz,.glb,.ply,.obj"></label>
       <p class="fluxatlas-small">Your scan never leaves this computer. Map providers can see the area you view. To keep a place private,
-        first untick everything under Background maps.</p>
+        first choose No map under Maps.</p>
       <p data-part="scan-info"></p>
       <div class="fluxatlas-warning" data-part="unplaced" hidden>
         <p>This file does not say where it was made. FluxAtlas can look for its place by the shape of the ground:</p>
@@ -263,14 +289,18 @@ const CHANGE_OPACITY = 0.5; // so that the ground can be seen through the change
 const GOOD_SCAN_M2 = 200; // the same advice as the public page
 const GOOD_STABLE_M2 = 100; // see core/tests/stable_ground_trials.py
 
-// Which background maps this person last chose, on this computer. At first, the relief.
+// Which background maps this person last chose, on this computer. At first, the satellite pictures.
 const MAPS_KEY = "fluxatlas-maps";
+const ON_TOP = ["water", "photos", "lidar", "streets"];
 function savedMaps() {
   try {
     const saved = JSON.parse(localStorage.getItem(MAPS_KEY));
-    if (Array.isArray(saved)) return saved.filter((name) => MAP_LAYERS.some(({ choice }) => choice === name));
+    if (Array.isArray(saved)) {
+      const base = BASES.find((name) => saved.includes(name)); // before December 28, 2026, several could show at once
+      return [...(base ? [base] : []), ...ON_TOP.filter((name) => saved.includes(name))];
+    }
   } catch { /* storage is off, or holds something else */ }
-  return ["relief"];
+  return ["satellite"]; // as the globe on the public page starts. It comes ready-made, so it shows soonest
 }
 function saveMaps(names) {
   try { localStorage.setItem(MAPS_KEY, JSON.stringify(names)); } catch { /* storage is off */ }
@@ -391,21 +421,27 @@ export function render(container, app) {
   const watched = app.getMap();
   watched?.on("styledata", drawRamp);
 
-  // Background maps ---------------------------------------------------------------------------
+  // Maps ----------------------------------------------------------------------------------------
 
-  const protocols = Object.entries({ gem15: reliefTile, gebco: depthTile, water: waterTile })
+  const protocols = Object.entries({ gem15: reliefTile, gebco: depthTile, water: waterTile, low: lowTile, past: pastTile })
     .map(([name, tile]) => app.registerMapProtocol(name, tile)); // calling each one forgets it
   const maps = new Set(savedMaps());
   // The photo that is chosen goes above the relief and beneath the lidar shading.
   const above = MAP_LAYERS.findIndex(({ choice }) => choice === "lidar");
-  const [below, over] = [[...MAP_LAYERS.slice(0, above), ...PHOTO_LAYERS], MAP_LAYERS.slice(above)];
+  const [below, over] = [MAP_LAYERS.slice(0, above), MAP_LAYERS.slice(above)];
   const shared = new Map(); // pictures from OpenAerialMap that were found so far, by id
   const sharing = { wanted: maps.has("photos"), around: null, photos: [], failed: false }; // what was found at the last place asked about
   const photoList = part("photo");
   // GeoLibre drops layers it does not know when it changes its own background, so this runs again after changes.
-  function drawMaps(wanted = maps.has("photos") && photoList.value ? new Set([...maps, photoList.value]) : maps) {
+  const past = new Map(); // the pictures of "Through the years" that were shown so far, by id
+  let pastNow = []; // the ones on the map
+  function drawMaps() {
+    const wanted = new Set([...maps, ...(maps.has("photos") && photoList.value ? [photoList.value] : []), ...pastNow]);
+    const years = [...[...past.keys()].filter((id) => !pastNow.includes(id)), ...pastNow].map((id) =>
+      ({ choice: id, id, type: "raster", source: id, paint: { "raster-fade-duration": 0 } }));
     const sources = Object.fromEntries([...shared.values()].map((photo) => [`map-${photo.id}`, sharedSource(photo)]));
-    site.background({ ...MAP_SOURCES, ...PHOTO_SOURCES, ...sources }, [...below, ...[...shared.values()].map(sharedLayer), ...over], wanted);
+    site.background({ ...MAP_SOURCES, ...PHOTO_SOURCES, ...sources, ...Object.fromEntries(past) },
+      [...below, ...years, ...PHOTO_LAYERS, ...[...shared.values()].map(sharedLayer), ...over], wanted);
   }
   // Offers the photos of the place in the middle of the map, and keeps the one chosen while it is among them.
   function listPhotos() {
@@ -415,17 +451,23 @@ export function render(container, app) {
     const photos = on && centre ? [...[...shared.values()].filter(near), ...photosAt([centre.lng, centre.lat]), ...sharedHere(centre)] : [];
     if (photos.map(({ id }) => id).join() !== [...photoList.options].map(({ value }) => value).join()) {
       const before = photoList.value;
-      photoList.replaceChildren(...photos.map(({ id, label }) => new Option(label, id)));
+      photoList.replaceChildren(...[["Your own photos", ({ own }) => own], ["Agency photos", ({ own, where }) => !own && where],
+        ["Shared drone pictures (OpenAerialMap)", ({ own, where }) => !own && !where]].flatMap(([label, belongs]) => {
+        const group = Object.assign(document.createElement("optgroup"), { label });
+        group.append(...photos.filter(belongs).map((photo) => new Option(photo.label, photo.id)));
+        return group.childElementCount ? [group] : [];
+      }));
       if (photos.some(({ id }) => id === before)) photoList.value = before;
     }
     photoList.hidden = !photos.length;
     part("photo-note").hidden = !on;
-    const close = (app.getMap()?.getZoom() ?? 0) >= CLOSEST;
-    part("photo-note").textContent = (photos.length ? "Zoom in to about a town. Blank and black areas were not flown."
+    const zoom = app.getMap()?.getZoom() ?? 0;
+    const close = zoom >= CLOSEST;
+    part("photo-note").textContent = (photos.length ? `${zoom < 12 ? "Zoom in to about a town. " : ""}Blank and black areas were not flown.`
       : close && !sharing.failed ? "We know of no open aerial photos for the middle of the map."
         : "We know of no agency's photos for the middle of the map.") +
-      (!sharing.wanted ? " Untick and tick Aerial photos to look for pictures that people shared here."
-        : !close ? " Zoom in further to look for pictures that people shared." : sharing.failed ? " OpenAerialMap did not answer. Move the map to ask again."
+      (!sharing.wanted ? " Switch Aerial and drone photos off and on to look for drone pictures that people shared here."
+        : !close ? " Zoom in further to look for drone pictures that people shared." : sharing.failed ? " OpenAerialMap did not answer. Move the map to ask again."
         : sharing.photos.length ? " Shared pictures are from OpenAerialMap. Their place and date are what the owner gave, and can be metres off." : "");
     drawMaps();
     shore?.photoChosen();
@@ -457,35 +499,87 @@ export function render(container, app) {
     drawMaps();
     shore.photoChosen();
   }
-  function setMap(name, on) {
-    if (on) maps.add(name);
-    else maps.delete(name);
-    container.querySelector(`[data-map="${name}"]`).checked = on;
+  const boxes = [...container.querySelectorAll("[data-map]")];
+  const shoresTop = part("shores-top"); // the same switch as the one under "Only a place"
+  // Makes the menu say what the map shows.
+  function sayMaps() {
+    shoresTop.checked = input("shore-satellite").checked;
+    // "No map" promises that no provider is asked, so it is only chosen while nothing at all is on.
+    for (const box of boxes) box.checked = box.dataset.map === "none" ? !maps.size && !shoresTop.checked : maps.has(box.dataset.map);
     part("water-key").hidden = !maps.has("water");
-    part("map-note").textContent = "";
+    part("shores-key").hidden = !shoresTop.checked;
+    part("low-key").hidden = !maps.has("low");
+    const zoom = app.getMap()?.getZoom() ?? 0;
+    const far = [["lidar", 11, "shaded lidar"], ["streets", 13, "roads and buildings"]].filter(([name, from]) => maps.has(name) && zoom < from);
+    part("close-note").hidden = !far.length;
+    part("close-note").textContent = `Zoom in to see the ${joined(far.map(([, , name]) => name))}.`;
+  }
+  function setShores(on) {
+    if (input("shore-satellite").checked === on) return;
+    input("shore-satellite").checked = on;
+    input("shore-satellite").dispatchEvent(new Event("change"));
+  }
+  function setMap(name, on) {
+    if (name === "none") {
+      maps.clear();
+      setShores(false);
+    } else if (on) {
+      if (BASES.includes(name)) for (const base of BASES) maps.delete(base);
+      maps.add(name);
+    } else maps.delete(name);
+    yearly.set(maps.has("years"));
+    sayMaps();
     listPhotos();
   }
-  for (const box of container.querySelectorAll("[data-map]")) {
-    box.checked = maps.has(box.dataset.map);
+  for (const box of boxes) {
     box.addEventListener("change", () => {
-      if (box.dataset.map === "streets") state.streetsForScan = false;
-      if (box.dataset.map === "photos") sharing.wanted = box.checked; // opening one's own photo also ticks the box, but asks nobody
+      if (["streets", "none"].includes(box.dataset.map)) state.streetsForScan = false;
+      if (["photos", "none"].includes(box.dataset.map)) sharing.wanted = box.checked && box.dataset.map === "photos"; // opening one's own photo also switches this on, but asks nobody
       setMap(box.dataset.map, box.checked);
       saveMaps([...maps].filter((name) => name !== "streets" || !state.streetsForScan));
     });
   }
-  part("water-key").hidden = !maps.has("water");
+  shoresTop.addEventListener("change", () => setShores(shoresTop.checked));
+  input("shore-satellite").addEventListener("change", sayMaps);
+  container.querySelector(".fluxatlas-scale").style.background = scaleColours("height");
+  container.querySelector(".fluxatlas-marks").append(...scaleMarks());
+  const yearly = !watched ? { set() {}, close() {} } : pictureHistory(watched, { find: (name) => part(`years-${name}`), draw: (pictures) => {
+    pastNow = pictures.map(({ id }) => `past-${id}`);
+    for (const { id, source } of pictures) past.set(`past-${id}`, source);
+    drawMaps();
+  } });
+  yearly.set(maps.has("years"));
+  sayMaps();
+
+  // Height above water and water change have colours that could be mistaken for a height change, and so do the dots on the
+  // yearly shorelines. So they are off while one shows.
+  let clash = false;
+  function avoidConfusion() {
+    const now = site.has("change") && input("colours").checked;
+    if (now === clash) return;
+    clash = now;
+    if (now && maps.has("water")) setMap("water", false);
+    if (now && maps.has("low")) setMap("satellite", true);
+    for (const box of boxes) if (["water", "low"].includes(box.dataset.map)) box.disabled = now;
+    part("map-note").textContent = now ? "Height above water and Water change are off while a height change shows, because their colours could be confused with it." : "";
+    shore?.hideRates(now);
+  }
+  watched?.on("styledata", avoidConfusion);
+  watched?.on("moveend", sayMaps);
   const redrawMaps = () => drawMaps();
   watched?.on("styledata", redrawMaps);
   watched?.on("moveend", listPhotos);
   // Says which background map is still loading, or did not come.
-  const mapNames = { "map-relief": "relief", "map-depth": "sea floor", "map-satellite": "satellite picture", "map-lidar": "lidar ground",
-    "map-water": "water change", "map-streets": "roads and buildings", "shore-pacific": "yearly shorelines",
+  const mapNames = { "map-relief": "relief", "map-depth": "sea floor", "map-earth": "satellite picture", "map-satellite": "satellite picture", "map-lidar": "lidar ground",
+    "map-water": "water change", "map-low": "heights", "map-sea": "sea", "map-low-relief": "hills", "map-streets": "roads and buildings", "shore-pacific": "yearly shorelines",
     ...Object.fromEntries(Object.keys(PHOTO_SOURCES).map((id) => [id, "aerial photo, which may not cover this place"])) };
   const sayMap = statusLine(part("map-status"), part("map-status-text"), button("map-again"));
   // Shared and own pictures are added as they are found, so the one that is chosen is named by itself.
   const namesNow = () => (shared.has(photoList.value) ? { ...mapNames, [`map-${photoList.value}`]: "aerial photo, which may not cover this place" } : mapNames);
   const watch = watched && watchMap(watched, namesNow, ({ loading, failed }) => {
+    if (maps.has("low") && !loading.length && watched.getLayer("map-sea")) {
+      withoutHeights(watched, "map-sea").catch(() => false).then((blank) => { part("low-note").textContent = blank ? "There is no height data here." : ""; });
+    }
     if (loading.length) sayMap(`Loading the ${joined(loading)}…`);
     else sayMap(failed.length ? `Some of the map could not be loaded: ${joined(failed)}.` : "", failed.length > 0);
   });
@@ -666,6 +760,7 @@ export function render(container, app) {
     part("project-info").textContent = "";
     for (const measurer of measurers) measurer.remove();
     for (const name of ["later", "change"]) site.hide(name);
+    avoidConfusion();
     if (site.has("scan")) app.setLayerVisibility("fluxatlas-scan", true); // hidden while a result is shown
   }
 
@@ -985,7 +1080,13 @@ export function render(container, app) {
     part("image-info").textContent = "";
   }
   input("image").addEventListener("change", ({ target }) => {
-    const [file] = target.files;
+    const files = [...target.files];
+    const photos = files.filter(({ name }) => /\.jpe?g$/i.test(name));
+    if (photos.length) {
+      target.value = "";
+      shore.openPhotos(photos, part("own-note"));
+    }
+    const file = files.find((one) => !photos.includes(one));
     if (!file) return;
     site.hide("image");
     part("image-tools").hidden = true;
@@ -1166,10 +1267,6 @@ export function render(container, app) {
     if (!result.passed) return;
     state.checked = result;
     state.pictures.change = result.picture;
-    if (maps.has("water")) {
-      setMap("water", false);
-      part("map-note").textContent = "Water change is off, because its colours could be mistaken for height change.";
-    }
     const [from, to] = twoDates();
     const title = surveys ? `Ground in ${to}` : "Scan, lined up";
     state.laterTitle = title;
@@ -1179,6 +1276,7 @@ export function render(container, app) {
     part("fade-to").textContent = to;
     input("fade").setAttribute("aria-label", `Fade the ground from ${from} to ${to}`);
     site.show("change", "Height change", result.picture, CHANGE_OPACITY);
+    avoidConfusion();
     drawRamp();
     part("loss").textContent = `${result.change_scale_m} m lost`;
     part("gain").textContent = `${result.change_scale_m} m gained`;
@@ -1218,7 +1316,7 @@ export function render(container, app) {
   input("fade").addEventListener("input", ({ target }) => {
     site.fade("later", state.laterTitle, Number(target.value) / 100);
   });
-  input("colours").addEventListener("change", ({ target }) => app.setLayerVisibility("fluxatlas-change", target.checked));
+  input("colours").addEventListener("change", ({ target }) => { app.setLayerVisibility("fluxatlas-change", target.checked); avoidConfusion(); });
 
   input("project").addEventListener("change", ({ target }) => {
     const files = [...target.files];
@@ -1282,13 +1380,15 @@ export function render(container, app) {
     else if (data.search && !state.baseline) button("search").click();
   }
 
-  // The place someone was looking at on the globe, with the same two maps. null means no place in particular.
-  function showView({ center, zoom }) {
+  // The place someone was looking at on the globe, with the same maps. null means no place in particular.
+  function showView({ center, zoom, maps: wanted = ["satellite", "water"] }) {
     state.lookedAt = center;
     if (!center) return;
     if (!state.scan && !state.saved) app.getMap()?.jumpTo({ center, zoom });
     if (!maps.size) return; // they chose to have none
-    for (const name of ["relief", "satellite", "water", "streets"]) setMap(name, name === "satellite" || name === "water");
+    setMap(BASES.find((name) => wanted.includes(name) && !(clash && name === "low")) ?? "satellite", true);
+    for (const name of ["water", "streets"]) setMap(name, wanted.includes(name) && !clash);
+    setShores(wanted.includes("shores"));
   }
 
   // Someone without a scan, sent from a place on the public page.
@@ -1359,11 +1459,16 @@ export function render(container, app) {
     for (const each of [drawer, ...measurers]) each.remove();
     watched?.off("styledata", redrawMaps);
     watched?.off("moveend", listPhotos);
+    watched?.off("moveend", sayMaps);
+    watched?.off("styledata", avoidConfusion);
+    yearly.close();
     watch?.stop();
     clearTimeout(sharing.soon);
     sharing.asking?.abort();
     shore.close();
-    drawMaps(new Set());
+    maps.clear();
+    pastNow = [];
+    drawMaps();
     for (const forget of protocols) forget();
     site.clear();
   };
