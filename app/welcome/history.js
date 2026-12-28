@@ -129,6 +129,7 @@ export function pictureHistory(map, below, onYear) {
 
   async function look() {
     if (!on) return;
+    bar.classList.toggle("far", map.getZoom() < CLOSE);
     if (map.getZoom() < CLOSE) return idle("Through the years", "Zoom in to a stretch of coast or river to see its pictures since 1984.");
     const here = centre();
     if (!far(here)) return;

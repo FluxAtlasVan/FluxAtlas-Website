@@ -115,10 +115,16 @@ dd small { font-size: 0.62em; font-weight: 500; color: var(--soft); letter-spaci
 #dock .note { margin-top: 6px; font-size: 12.5px; line-height: 1.45; color: #aab6c0; }
 #dock:not(.noted) .note { display: none; }
 .dock-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 6px; }
-#dock #dock-open { flex: 1; min-width: 0; padding: 4px 34px 4px 8px; border: 0; text-align: left; line-height: 1.3; position: relative; }
-#dock-open strong { display: block; font-size: 16px; } #dock-open small { display: block; font-size: 13px; color: #cbd5de; }
-#dock-open::after { content: ""; position: absolute; right: 14px; top: 50%; width: 8px; height: 8px; margin-top: -2px; border: solid #fff; border-width: 2px 0 0 2px; rotate: 45deg; }
-#dock-open[aria-expanded="true"]::after { rotate: 225deg; margin-top: -7px; }
+#dock #dock-fold { flex: 1; min-width: 0; padding: 4px 8px; border: 0; text-align: left; line-height: 1.3; }
+#dock-fold strong { display: block; font-size: 16px; white-space: nowrap; } #dock-fold small { display: block; font-size: 13px; color: #cbd5de; }
+#dock-name::after { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 4px 3px 10px; border: solid #fff; border-width: 0 2px 2px 0; rotate: 45deg; }
+#dock #dock-open { flex: none; padding: 5px 12px; border-radius: 16px; font-size: 13.5px; position: relative; } #dock-open::after { content: ""; position: absolute; inset: -7px -3px; }
+#dock #dock-open[aria-expanded="true"] { background: #fff; color: var(--ink); }
+/* Folded to its name. What is loading or failed still shows, and so does the year of the picture in "Through the years". */
+#dock.folded { width: max-content; max-width: 372px; } .folded .dock-head { padding-right: 6px; } .folded #dock-name::after { margin-bottom: -1px; rotate: 225deg; }
+#dock.folded :is(#dock-about, #dock-open, #dock-notes), #dock.folded > :not(.dock-head, section), #dock.folded > section > :not(.status-line, [role="status"]) { display: none; }
+#dock.folded > :is(section, #on-top) { padding: 0; border: 0; } #dock.folded > #history { padding: 0 14px 10px; } #dock.folded > #history.far { display: none; }
+#dock.folded .status-line { max-width: min(372px, 100vw - 32px); }
 #dock #dock-notes { flex: none; width: 28px; height: 28px; padding: 0; border-radius: 50%; font: italic 600 15px/1 Georgia, serif; position: relative; }
 #dock-notes::after { content: ""; position: absolute; inset: -9px; } /* large enough for a finger */
 #dock #dock-notes[aria-expanded="true"] { background: #fff; color: var(--ink); }
@@ -143,7 +149,7 @@ dd small { font-size: 0.62em; font-weight: 500; color: var(--soft); letter-spaci
 #dock input[type="checkbox"]:checked::after { content: ""; width: 4px; height: 8px; margin-top: -2px; border: solid var(--ink); border-width: 0 2px 2px 0; rotate: 45deg; }
 .scale-key { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #cbd5de; white-space: nowrap; }
 .scale-key i { width: 60px; height: 10px; border-radius: 3px; } #drivers .scale-key span:last-child { min-width: 58px; }
-#dock #drivers .key { flex-wrap: nowrap; gap: 7px; font-size: 12px; color: #cbd5de; white-space: nowrap; } #drivers .key span::before { width: 10px; height: 10px; margin-right: 4px; }
+#dock #drivers .key { flex-wrap: nowrap; gap: 5px; font-size: 12px; color: #cbd5de; white-space: nowrap; } #drivers .key span::before { width: 10px; height: 10px; margin-right: 4px; }
 .soon { --c: var(--soon); } .later { --c: var(--later); }
 #dock > #on-top { padding-top: 8px; border-top: 1px solid rgb(255 255 255 / 0.16); }
 #on-top > div + div { margin-top: 8px; } #on-top strong { font-weight: 560; } #on-top strong small { margin-left: 6px; font-size: 12.5px; font-weight: 400; color: #cbd5de; }
@@ -312,7 +318,7 @@ footer summary { cursor: pointer; margin-bottom: 8px; }
   /* The dock fills the width, within reach of a thumb, and the card about the place stands on it. */
   .globe-tools { left: 8px; right: 8px; top: 8px; } .find { flex: 1; } #leave { min-width: 44px; padding: 0 12px; font-size: 20px; } #leave span { display: none; }
   #goto input { width: 0; font-size: 16px; } /* under 16 pixels, an iPhone zooms the whole page in on the box */
-  #dock { left: 8px; right: 8px; bottom: 8px; width: auto; max-width: 480px; max-height: calc(100% - 72px); }
+  #dock { left: 8px; right: 8px; bottom: 8px; width: auto; max-width: 480px; max-height: calc(100% - 72px); } #dock.folded { right: auto; max-width: calc(100% - 16px); }
   .maps { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; } #dock .maps button { min-height: 44px; padding: 6px 10px; } .maps small { display: none; }
   #dock .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: -6px; } #dock .chips button { flex: none; min-height: 40px; border-radius: 20px; }
   #globe #site { left: 8px; right: 8px; top: auto; bottom: calc(var(--dock, 60px) + 16px); width: auto; max-width: 480px; max-height: calc(100% - var(--dock, 60px) - 84px); padding: 10px 14px 14px; }
@@ -334,9 +340,10 @@ footer summary { cursor: pointer; margin-bottom: 8px; }
   .site-toggle { cursor: pointer; } .site-toggle::after { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 0 3px 10px; border: solid; border-width: 0 2px 2px 0; rotate: 45deg; }
   #site.folded { padding-bottom: 10px; } #site.folded #site-text > :not(h3) { display: none; } #site.folded h3 { margin: 0; } #site.folded .site-toggle::after { rotate: 225deg; margin-bottom: -1px; }
 }
+@media (max-width: 389px) { .dock-head { gap: 6px; } #dock #dock-fold { padding-right: 0; } #dock-name::after { margin-left: 6px; } #drivers .scale-key { gap: 5px; } #drivers .scale-key i { width: 20px; } #drivers .scale-key span:last-child { min-width: 0; } #drivers li { flex-wrap: wrap; } #dock #drivers label { flex: 1; font-size: 13px; } #drivers .scale-key { font-size: 12px; } #dock #drivers .key { margin-left: 23px; } }
 /* A phone on its side: messages stand beside the dock, not above it. */
 @media (min-width: 560px) and (max-height: 500px) {
-  #globe.exploring #dock { left: 16px; bottom: 12px; width: 372px; max-height: calc(100% - 84px); }
+  #globe.exploring #dock { left: 16px; bottom: 12px; max-height: calc(100% - 84px); } #globe.exploring #dock:not(.folded) { width: 372px; }
   #globe.exploring :is(#globe-status, #low-status, #drivers-status, #on-top-status) { position: fixed; left: 404px; top: auto; bottom: 12px; translate: none; max-width: calc(100% - 640px); }
   #globe #site { left: auto; right: 16px; top: 16px; bottom: auto; width: 300px; max-height: calc(100% - 32px); z-index: 4; }
   #globe #bearings { left: auto; right: 62px; top: auto; bottom: 14px; }

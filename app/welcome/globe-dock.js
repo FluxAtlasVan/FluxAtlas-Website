@@ -1,6 +1,6 @@
 // The box at the bottom of the globe: which map shows, its key, and the choice of maps. Everything but the key stays closed until
 // it is asked for, so that the map keeps the screen. The short words under a name are the ones that matter most for reading that
-// map, so they always show. See docs/height-above-water.md, docs/what-drives-erosion.md and docs/on-top.md before changing them.
+// map, so they show until a visitor folds the whole box down to the name. See docs/height-above-water.md, docs/what-drives-erosion.md and docs/on-top.md before changing them.
 const NAMES = {
   satellite: ["Satellite", "Water change, 1984 to 2021"],
   relief: ["Relief", "Land, sea floor and water change"],
@@ -15,7 +15,7 @@ const CREDITS_MS = 5000; // how long the map's credits stay open. After that the
 const $ = (selector) => document.querySelector(selector);
 
 export function globeDock() {
-  const [globe, box, menu, open, notes] = ["#globe", "#dock", "#dock-menu", "#dock-open", "#dock-notes"].map($);
+  const [globe, box, menu, open, notes, title] = ["#globe", "#dock", "#dock-menu", "#dock-open", "#dock-notes", "#dock-fold"].map($);
   // Other things on the globe keep clear of it.
   new ResizeObserver(() => globe.style.setProperty("--dock", `${box.offsetHeight}px`)).observe(box);
 
@@ -29,6 +29,9 @@ export function globeDock() {
     return was;
   }
   const show = (value) => { box.classList.toggle("noted", value); notes.setAttribute("aria-expanded", value); };
+  // Folded, only the name is left, and what is loading or failed.
+  const fold = (value) => { box.classList.toggle("folded", value); title.setAttribute("aria-expanded", !value); };
+  title.addEventListener("click", () => { set(false); fold(!box.classList.contains("folded")); });
   open.addEventListener("click", ({ detail }) => {
     set(menu.hidden);
     // The menu is above its button, so someone using the keyboard would have to find it backwards. detail is 0 for them.
@@ -48,10 +51,10 @@ export function globeDock() {
     // key is one of NAMES. dry: growth hides the water change on this map.
     name(key, dry) {
       const [name, about] = NAMES[key];
-      if ($("#dock-name").textContent !== name) show(false); // the notes were about another map
+      if ($("#dock-name").textContent !== name) { show(false); fold(false); } // another map has other notes, and a key to be seen once
       notes.hidden = key === "montt" || key === "delta"; // these have a card of their own
       $("#dock-name").textContent = name;
-      $("#dock-about").textContent = dry ? "Water change is off while growth shows" : about;
+      $("#dock-about").textContent = dry ? "Water change off while growth shows" : about;
     },
   };
 }
