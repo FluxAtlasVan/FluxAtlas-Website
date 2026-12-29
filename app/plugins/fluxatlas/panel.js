@@ -24,7 +24,7 @@ const CLOSE_ENOUGH = 13; // zoom
 const PANEL = `
   <div class="fluxatlas">
     <p class="fluxatlas-note" data-part="guide"></p>
-    <button type="button" data-action="new" hidden>Start a new comparison</button>
+    <button type="button" data-action="new" hidden>Clear and start again</button>
     <section data-part="begin">
       <h3 id="fluxatlas-start">What do you have?</h3>
       <div class="fluxatlas-start" role="group" aria-labelledby="fluxatlas-start">
@@ -47,9 +47,9 @@ const PANEL = `
     </section>
     <p data-part="project-info"></p>
 
-    <section>
+    <div class="fluxatlas-maps">
       <details data-part="maps">
-      <summary><strong>Maps</strong></summary>
+      <summary>Maps <strong data-part="maps-name"></strong></summary>
       <div class="fluxatlas-bases" role="radiogroup" aria-label="Map">
         ${[["satellite", "Satellite", "Pictures from space"], ["relief", "Relief", "Land and sea floor"],
     ["low", "Height above water", "How far each place is above its river or sea"],
@@ -110,7 +110,7 @@ const PANEL = `
       </details>
     <p class="fluxatlas-small" data-part="map-status"><span data-part="map-status-text" role="status"></span>
       <button type="button" data-action="map-again" hidden>Try again</button></p>
-    </section>
+    </div>
 ${SHORE_PANEL}${PAIR_PANEL}${BLUFF_PANEL}
     <section data-for="scan">
       <details data-step="1">
@@ -372,9 +372,13 @@ const WORK = new Set(["align", "compareSurveys", "volume", "retreat", "followBan
 
 export function render(container, app) {
   container.innerHTML = PANEL;
-  const part = (name) => container.querySelector(`[data-part="${name}"]`);
-  const input = (name) => container.querySelector(`input[name="${name}"]`);
-  const button = (name) => container.querySelector(`[data-action="${name}"]`);
+  // The Maps menu lies on the map, so that it is in view from the start, and not among the steps.
+  const menu = container.querySelector(".fluxatlas-maps");
+  app.getMap()?.getContainer().append(menu);
+  const find = (selector) => container.querySelector(selector) ?? menu.querySelector(selector);
+  const part = (name) => find(`[data-part="${name}"]`);
+  const input = (name) => find(`input[name="${name}"]`);
+  const button = (name) => find(`[data-action="${name}"]`);
   const bar = container.querySelector("progress");
   const sourceList = container.querySelector('[data-part="sources"] select');
 
@@ -499,7 +503,7 @@ export function render(container, app) {
     drawMaps();
     shore.photoChosen();
   }
-  const boxes = [...container.querySelectorAll("[data-map]")];
+  const boxes = [...menu.querySelectorAll("[data-map]")];
   const shoresTop = part("shores-top"); // the same switch as the one under "Only a place"
   // Makes the menu say what the map shows.
   function sayMaps() {
@@ -507,6 +511,8 @@ export function render(container, app) {
     // "No map" promises that no provider is asked, so it is only chosen while nothing at all is on.
     for (const box of boxes) box.checked = box.dataset.map === "none" ? !maps.size && !shoresTop.checked : maps.has(box.dataset.map);
     part("water-key").hidden = !maps.has("water");
+    const base = boxes.find(({ type, checked }) => type === "radio" && checked);
+    part("maps-name").textContent = base?.parentElement.querySelector("strong").textContent ?? "";
     part("shores-key").hidden = !shoresTop.checked;
     part("low-key").hidden = !maps.has("low");
     const zoom = app.getMap()?.getZoom() ?? 0;
@@ -541,8 +547,8 @@ export function render(container, app) {
   }
   shoresTop.addEventListener("change", () => setShores(shoresTop.checked));
   input("shore-satellite").addEventListener("change", sayMaps);
-  container.querySelector(".fluxatlas-scale").style.background = scaleColours("height");
-  container.querySelector(".fluxatlas-marks").append(...scaleMarks());
+  menu.querySelector(".fluxatlas-scale").style.background = scaleColours("height");
+  menu.querySelector(".fluxatlas-marks").append(...scaleMarks());
   const yearly = !watched ? { set() {}, close() {} } : pictureHistory(watched, { find: (name) => part(`years-${name}`), draw: (pictures) => {
     pastNow = pictures.map(({ id }) => `past-${id}`);
     for (const { id, source } of pictures) past.set(`past-${id}`, source);
@@ -585,7 +591,7 @@ export function render(container, app) {
   });
   button("map-again").addEventListener("click", () => { sayMap(""); watch.retry(); });
   listPhotos();
-  shore = new ShorePanel(app, site, container, { step, changed: refresh, shared, opened: showPhoto });
+  shore = new ShorePanel(app, site, find, { step, changed: refresh, shared, opened: showPhoto });
   pair = new SurveyPair(app, container, { step, compared: showPair, status: (words) => { part("status").textContent = words; }, begin: () => {
     forgetScan();
     for (const name of ["scan", "project"]) input(name).value = "";
@@ -631,21 +637,32 @@ export function render(container, app) {
     steps.forEach((one, i) => { one.open = open[i]; });
   }
 
-  // A result that was opened from a file has no steps to show, only a way to begin again.
+  // A result that was opened from a file has no steps to show. Anything that is open can be cleared.
   function showBegin() {
     const opened = Boolean(state.saved && state.checked);
     container.querySelector(".fluxatlas").classList.toggle("fluxatlas-opened", opened);
-    button("new").hidden = !opened;
+    button("new").hidden = !(state.scan || state.baseline || state.checked || state.image || pair?.found || shore?.holds || bluff?.holds
+      || drawer.shapes.length);
     button("new").disabled = state.busy;
+  }
+
+  // Someone who draws needs the whole map, so an open Maps menu folds until the shape is finished.
+  let folded = null; // null while nobody draws, otherwise whether the menu was open before
+  function makeRoom(drawing) {
+    if (drawing === (folded !== null)) return;
+    if (drawing) folded = part("maps").open;
+    part("maps").open = drawing ? false : folded || part("maps").open;
+    if (!drawing) folded = null;
   }
 
   function refresh() {
     const drawing = drawer.corners !== null;
     const measuring = measurers.some(({ corners }) => corners) || Boolean(shore?.drawing || bluff?.drawing);
+    makeRoom(drawing || measuring);
     const count = drawer.shapes.length;
     const stableM2 = drawer.shapes.reduce((sum, shape) => sum + areaM2(shape), 0);
     const whole = input("whole").checked;
-    for (const control of container.querySelectorAll("input[type=file]")) control.disabled = state.busy || drawing || measuring;
+    for (const control of [...container.querySelectorAll("input[type=file]"), input("image")]) control.disabled = state.busy || drawing || measuring;
     for (const name of ["survey", "first"]) input(name).disabled ||= !state.scan;
     button("search").disabled = button("stream").disabled = state.busy || !state.scan;
     const unplaced = Boolean(state.scan?.unplaced);
@@ -736,7 +753,8 @@ export function render(container, app) {
   function showSteps(kind) {
     container.querySelector(".fluxatlas").dataset.shows = kind;
     for (const one of container.querySelectorAll("[data-start]")) one.setAttribute("aria-pressed", String(one.dataset.start === kind));
-    if (kind === "shore") part("maps").open = true; // edges are traced on its photos
+    // Edges are traced on its photos. On a phone the menu would cover the little map that is left.
+    if (kind === "shore" && !document.querySelector("[data-mobile-shell]")) part("maps").open = true;
   }
   for (const one of container.querySelectorAll("[data-start]")) one.addEventListener("click", () => showSteps(one.dataset.start));
   showSteps("scan");
@@ -778,7 +796,8 @@ export function render(container, app) {
     else step("retreat", "Measuring along the line", { line: shape }, keep(showRetreat, "retreat", "section")).then(showDays);
   }
 
-  // Leaves an opened result, and shows the first question again.
+  // Clears everything that was opened, drawn or measured, and shows the first question again. The map stays where it is.
+  if (sample) button("new").textContent = "Start a new comparison";
   button("new").addEventListener("click", () => {
     // The home page keeps its examples apart from the visitor's own work, so it opens the other workbench.
     // The message must not be returned: Safari's engine then says that it came from the home page itself, which ignores it.
@@ -786,7 +805,15 @@ export function render(container, app) {
       window.parent.postMessage("fluxatlas-new", location.origin);
       return;
     }
+    if ((state.unsaved || shore.lines.length) && !window.confirm("Clear everything here? Work that you have not saved is lost.")) return;
     forgetScan();
+    forgetImage();
+    if (shared.get(photoList.value)?.own) setMap("photos", false);
+    shore.clear();
+    pair.clear();
+    bluff.clear();
+    listPhotos();
+    state.unsaved = false;
     for (const name of ["scan", "project"]) input(name).value = "";
     part("status").textContent = "";
     showSteps("scan");
@@ -1471,5 +1498,6 @@ export function render(container, app) {
     drawMaps();
     for (const forget of protocols) forget();
     site.clear();
+    menu.remove();
   };
 }

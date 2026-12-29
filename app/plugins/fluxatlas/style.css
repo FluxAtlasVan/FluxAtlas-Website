@@ -2,27 +2,27 @@
    Matched by its icon, because GeoLibre translates the label. */
 aside:has(.fluxatlas) button:has(> svg.lucide-x) { display: none; }
 .fluxatlas { padding: 12px; font-size: 14px; line-height: 1.5; }
-.fluxatlas section { padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid rgb(128 128 128 / 0.3); }
-.fluxatlas h3 { font-weight: 600; margin-bottom: 6px; }
-.fluxatlas label { display: block; margin: 8px 0; }
-.fluxatlas input[type="file"], .fluxatlas select { display: block; width: 100%; margin: 4px 0; }
-.fluxatlas ::file-selector-button { padding: 5px 12px; margin-right: 8px; border: 1px solid currentColor; border-radius: 4px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
-.fluxatlas select { padding: 4px; border: 1px solid rgb(128 128 128 / 0.6); border-radius: 4px; background: transparent; }
-.fluxatlas button { padding: 5px 12px; border: 1px solid currentColor; border-radius: 4px; }
-.fluxatlas :disabled { opacity: 0.5; }
-.fluxatlas progress { width: 100%; }
-.fluxatlas p, .fluxatlas [data-part="status"] { margin: 8px 0; }
-.fluxatlas p:empty { display: none; }
-.fluxatlas ul { list-style: disc; padding-left: 18px; }
-.fluxatlas summary { cursor: pointer; }
-.fluxatlas table { width: 100%; }
-.fluxatlas th { text-align: left; font-weight: normal; }
-.fluxatlas td { text-align: right; }
+:is(.fluxatlas, .fluxatlas-maps) section { padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid rgb(128 128 128 / 0.3); }
+:is(.fluxatlas, .fluxatlas-maps) h3 { font-weight: 600; margin-bottom: 6px; }
+:is(.fluxatlas, .fluxatlas-maps) label { display: block; margin: 8px 0; }
+:is(.fluxatlas, .fluxatlas-maps) input[type="file"], :is(.fluxatlas, .fluxatlas-maps) select { display: block; width: 100%; margin: 4px 0; }
+:is(.fluxatlas, .fluxatlas-maps) ::file-selector-button { padding: 5px 12px; margin-right: 8px; border: 1px solid currentColor; border-radius: 4px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+:is(.fluxatlas, .fluxatlas-maps) select { padding: 4px; border: 1px solid rgb(128 128 128 / 0.6); border-radius: 4px; background: transparent; }
+:is(.fluxatlas, .fluxatlas-maps) button { padding: 5px 12px; border: 1px solid currentColor; border-radius: 4px; }
+:is(.fluxatlas, .fluxatlas-maps) :disabled { opacity: 0.5; }
+:is(.fluxatlas, .fluxatlas-maps) progress { width: 100%; }
+:is(.fluxatlas, .fluxatlas-maps) p, :is(.fluxatlas, .fluxatlas-maps) [data-part="status"] { margin: 8px 0; }
+:is(.fluxatlas, .fluxatlas-maps) p:empty { display: none; }
+:is(.fluxatlas, .fluxatlas-maps) ul { list-style: disc; padding-left: 18px; }
+:is(.fluxatlas, .fluxatlas-maps) summary { cursor: pointer; }
+:is(.fluxatlas, .fluxatlas-maps) table { width: 100%; }
+:is(.fluxatlas, .fluxatlas-maps) th { text-align: left; font-weight: normal; }
+:is(.fluxatlas, .fluxatlas-maps) td { text-align: right; }
 .fluxatlas-passed, .fluxatlas-refused, .fluxatlas-warning { padding: 8px 10px; border-radius: 6px; background: rgb(234 88 12 / 0.14); }
 .fluxatlas-passed { background: rgb(21 128 61 / 0.14); }
 .fluxatlas-small { font-size: 12px; opacity: 0.75; }
-.fluxatlas a { text-decoration: underline; }
-.dark .fluxatlas input[type="date"] { color-scheme: dark; }
+:is(.fluxatlas, .fluxatlas-maps) a { text-decoration: underline; }
+.dark :is(.fluxatlas, .fluxatlas-maps) input[type="date"] { color-scheme: dark; }
 
 /* What do you have? Only the steps for the chosen answer show. */
 .fluxatlas-start { display: grid; gap: 6px; margin: 8px 0; }
@@ -36,14 +36,27 @@ aside:has(.fluxatlas) button:has(> svg.lucide-x) { display: none; }
 .fluxatlas-find button { margin: 8px 0; }
 .fluxatlas-places button { padding: 2px 0; border: 0; text-align: left; text-decoration: underline; }
 /* The steps. A finished one shrinks to its heading and its answer. */
-.fluxatlas [data-step] summary { display: flex; align-items: baseline; gap: 8px; list-style: none; }
-.fluxatlas [data-step] summary::-webkit-details-marker { display: none; }
-.fluxatlas [data-step] summary h3 { flex: none; margin: 0; }
-.fluxatlas [data-step] summary span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 13px; opacity: 0.75; }
-.fluxatlas [data-step] summary::after { content: "+"; width: 12px; text-align: center; }
-.fluxatlas [data-step][open] summary::after { content: "−"; }
+:is(.fluxatlas, .fluxatlas-maps) [data-step] summary { display: flex; align-items: baseline; gap: 8px; list-style: none; }
+:is(.fluxatlas, .fluxatlas-maps) [data-step] summary::-webkit-details-marker { display: none; }
+:is(.fluxatlas, .fluxatlas-maps) [data-step] summary h3 { flex: none; margin: 0; }
+:is(.fluxatlas, .fluxatlas-maps) [data-step] summary span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 13px; opacity: 0.75; }
+:is(.fluxatlas, .fluxatlas-maps) [data-step] summary::after { content: "+"; width: 12px; text-align: center; }
+:is(.fluxatlas, .fluxatlas-maps) [data-step][open] summary::after { content: "−"; }
 .fluxatlas-opened .fluxatlas-number, .fluxatlas-opened [data-part="begin"], .fluxatlas-opened section:has(> [data-step]) { display: none; }
-.fluxatlas > [data-action="new"] { margin-bottom: 8px; }
+.fluxatlas > [data-action="new"] { position: sticky; top: 8px; z-index: 1; width: 100%; margin-bottom: 8px; background: hsl(var(--background)); box-shadow: 0 0 0 9px hsl(var(--background)); } /* in reach from every step */
+
+/* The Maps menu, on the map. */
+/* The map itself is at level 4 and its buttons at 7. */
+.fluxatlas-maps { position: absolute; left: 10px; top: 10px; z-index: 8; width: max-content; max-width: min(330px, calc(100% - 70px)); max-height: calc(100% - 60px); overflow-y: auto; border-radius: 10px; background: hsl(var(--background)); color: hsl(var(--foreground)); font: 14px/1.5 system-ui, sans-serif; box-shadow: 0 1px 8px rgb(0 0 0 / 0.35); }
+.fluxatlas-maps:has(> [open]) { width: 330px; }
+[data-mobile-shell] .fluxatlas-maps { max-height: 45%; } /* the steps cover the rest */
+.fluxatlas-maps > details > :not(summary), .fluxatlas-maps > p.fluxatlas-small { margin-inline: 12px; }
+.fluxatlas-maps > details[open] { padding-bottom: 8px; }
+.fluxatlas-maps > details > summary { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 10px; background: hsl(var(--background)); list-style: none; }
+.fluxatlas-maps > details > summary::-webkit-details-marker { display: none; }
+.fluxatlas-maps > details > summary::after { content: ""; width: 7px; height: 7px; margin: -4px 2px 0 auto; border: solid currentColor; border-width: 0 2px 2px 0; rotate: 45deg; }
+.fluxatlas-maps > details[open] > summary::after { margin-top: 4px; rotate: 225deg; }
+.fluxatlas-maps > details > summary strong { font-weight: 600; }
 
 /* Map buttons and panel buttons of GeoLibre that we do not use: globe or flat, its layer list, and a floating panel. */
 .maplibregl-ctrl-group:has(> .maplibregl-ctrl-globe, > .maplibregl-ctrl-globe-enabled), .maplibregl-ctrl-top-right > .maplibregl-ctrl-group:last-child:has(> button[aria-label="Layer Control"], > button[title="Layer Control"]),
@@ -59,7 +72,7 @@ aside:has(.fluxatlas) button[aria-label="Detach as a movable panel"] { display: 
 .fluxatlas-ramp { position: relative; height: 18px; border-radius: 3px; overflow: hidden; background: #fff; }
 .fluxatlas-ramp div { position: absolute; inset: 0; background-position: center; }
 .fluxatlas-ramp [data-layer="change"] { background: linear-gradient(to right, #d02f30, #efefef, #2370cd); }
-.fluxatlas .fluxatlas-ends { display: flex; justify-content: space-between; margin-top: 2px; font-size: 12px; }
+:is(.fluxatlas, .fluxatlas-maps) .fluxatlas-ends { display: flex; justify-content: space-between; margin-top: 2px; font-size: 12px; }
 .fluxatlas-section { --before: #257de0; --after: #f47230; }
 .dark .fluxatlas-section { --before: #338ced; --after: #e76624; }
 .fluxatlas-section svg { width: 100%; touch-action: none; }
@@ -149,15 +162,15 @@ aside:has(.fluxatlas) button[aria-label="Detach as a movable panel"] { display: 
 .fluxatlas-withdrew::before { margin-left: 10px; background: #ffd069; }
 
 /* Shoreline history. */
-.fluxatlas .fluxatlas-shore-key { display: flex; gap: 8px; align-items: center; font-size: 12px; }
-.fluxatlas .fluxatlas-shore-key[hidden] { display: none; }
+:is(.fluxatlas, .fluxatlas-maps) .fluxatlas-shore-key { display: flex; gap: 8px; align-items: center; font-size: 12px; }
+:is(.fluxatlas, .fluxatlas-maps) .fluxatlas-shore-key[hidden] { display: none; }
 .fluxatlas-shore-key i { flex: 0 0 120px; height: 6px; border-radius: 3px; background: linear-gradient(to right, #fdd9a0, #e8743b, #5b1a6e); }
 .fluxatlas-shore-chart { width: 100%; }
 .fluxatlas-shore-chart text { font-size: 11px; fill: currentColor; opacity: 0.75; }
 .fluxatlas-shore-chart .grid { stroke: rgb(128 128 128 / 0.3); }
 .fluxatlas-shore-chart polyline { fill: none; stroke: #257de0; stroke-width: 2; stroke-linejoin: round; }
 .fluxatlas-shore-chart circle { fill: #257de0; }
-.fluxatlas [data-part="shore-list"] button { padding: 1px 8px; font-size: 12px; }
+:is(.fluxatlas, .fluxatlas-maps) [data-part="shore-list"] button { padding: 1px 8px; font-size: 12px; }
 .fluxatlas-history table { width: 100%; font-size: 13px; border-collapse: collapse; }
 .fluxatlas-history th { width: 48px; white-space: nowrap; padding: 3px 8px 3px 0; text-align: left; vertical-align: top; font-weight: 600; }
 .fluxatlas-history td { padding: 3px 0; }
@@ -168,19 +181,19 @@ aside:has(.fluxatlas) button[aria-label="Detach as a movable panel"] { display: 
 
 /* Maps: one of the first, and any of the others on top. They look like the menu of the globe. */
 .fluxatlas-bases { display: grid; gap: 2px; margin: 8px 0; }
-.fluxatlas .fluxatlas-bases label { position: relative; margin: 0; padding: 7px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.35; cursor: pointer; }
+:is(.fluxatlas, .fluxatlas-maps) .fluxatlas-bases label { position: relative; margin: 0; padding: 7px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.35; cursor: pointer; }
 .fluxatlas-bases strong { display: block; font-size: 14px; font-weight: 600; }
 .fluxatlas-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.fluxatlas .fluxatlas-chips label { position: relative; margin: 0; padding: 5px 12px; border: 1px solid rgb(128 128 128 / 0.6); border-radius: 18px; line-height: 1.4; cursor: pointer; }
+:is(.fluxatlas, .fluxatlas-maps) .fluxatlas-chips label { position: relative; margin: 0; padding: 5px 12px; border: 1px solid rgb(128 128 128 / 0.6); border-radius: 18px; line-height: 1.4; cursor: pointer; }
 /* The real control lies over its label, unseen, so that it works with a keyboard and a screen reader. */
-.fluxatlas :is(.fluxatlas-bases, .fluxatlas-chips) input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-@media (hover: hover) { .fluxatlas :is(.fluxatlas-bases, .fluxatlas-chips) label:hover { background: rgb(128 128 128 / 0.15); } }
-.fluxatlas :is(.fluxatlas-bases, .fluxatlas-chips) label:has(:checked) { background: #14171a; border-color: #14171a; color: #fff; }
-.dark .fluxatlas :is(.fluxatlas-bases, .fluxatlas-chips) label:has(:checked) { background: #fff; border-color: #fff; color: #14171a; }
-.fluxatlas :is(.fluxatlas-bases, .fluxatlas-chips) label:has(:focus-visible) { outline: 2px solid #2370cd; outline-offset: 2px; }
-.fluxatlas :is(.fluxatlas-bases, .fluxatlas-chips) label:has(:disabled) { opacity: 0.45; }
-.fluxatlas :is(.fluxatlas-bases, .fluxatlas-chips) :disabled { cursor: default; }
-.fluxatlas .fluxatlas-group { margin: 12px 0 6px; font-size: 13px; opacity: 0.75; }
+:is(.fluxatlas, .fluxatlas-maps) :is(.fluxatlas-bases, .fluxatlas-chips) input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+@media (hover: hover) { :is(.fluxatlas, .fluxatlas-maps) :is(.fluxatlas-bases, .fluxatlas-chips) label:hover { background: rgb(128 128 128 / 0.15); } }
+:is(.fluxatlas, .fluxatlas-maps) :is(.fluxatlas-bases, .fluxatlas-chips) label:has(:checked) { background: #14171a; border-color: #14171a; color: #fff; }
+.dark :is(.fluxatlas, .fluxatlas-maps) :is(.fluxatlas-bases, .fluxatlas-chips) label:has(:checked) { background: #fff; border-color: #fff; color: #14171a; }
+:is(.fluxatlas, .fluxatlas-maps) :is(.fluxatlas-bases, .fluxatlas-chips) label:has(:focus-visible) { outline: 2px solid #2370cd; outline-offset: 2px; }
+:is(.fluxatlas, .fluxatlas-maps) :is(.fluxatlas-bases, .fluxatlas-chips) label:has(:disabled) { opacity: 0.45; }
+:is(.fluxatlas, .fluxatlas-maps) :is(.fluxatlas-bases, .fluxatlas-chips) :disabled { cursor: default; }
+:is(.fluxatlas, .fluxatlas-maps) .fluxatlas-group { margin-block: 12px 6px; font-size: 13px; opacity: 0.75; }
 .fluxatlas-scale { height: 10px; border-radius: 3px; }
 .fluxatlas-marks { position: relative; height: 18px; font-size: 11px; opacity: 0.75; }
 .fluxatlas-marks span { position: absolute; }

@@ -87,6 +87,15 @@ export class SurveyPair {
   // What is on the map now came from somewhere else, such as a project file.
   forget() { this.compared = null; }
 
+  get found() { return this.sources.length > 0; }
+
+  clear() {
+    this.forget();
+    this.sources = [];
+    this.part("pair-choice").hidden = true;
+    this.say("");
+  }
+
   // Where the pair on the map was compared, and all surveys there from later years than its earlier one. Kept from then,
   // because someone may look for surveys at another place in the meantime.
   others() { return this.compared ?? { bounds: null, sources: [] }; }

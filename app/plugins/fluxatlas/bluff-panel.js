@@ -123,6 +123,14 @@ export class BluffPanel {
     this.button("bluff-csv").hidden = this.button("bluff-places-csv").hidden = true;
   }
 
+  get holds() { return Boolean(this.found || this.drawer.shapes.length); }
+
+  clear() {
+    this.forget();
+    this.drawer.remove();
+    this.path = null;
+  }
+
   press() {
     if (this.drawing) return this.drawer.finish();
     this.forget();

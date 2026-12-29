@@ -79,10 +79,11 @@ export function shiftWords(label, { failed, refused, within, east, north, turn }
 }
 
 export class ShorePanel {
-  // on.step runs something in the worker, like step() in panel.js. on.changed says that a drawing began or ended.
+  // find gets an element of the panel or the Maps menu. on.step runs something in the worker, like step() in panel.js.
+  // on.changed says that a drawing began or ended.
   // on.shared holds the pictures from OpenAerialMap that were found so far, by id.
-  constructor(app, site, container, on) {
-    Object.assign(this, { app, site, container, on });
+  constructor(app, site, find, on) {
+    Object.assign(this, { app, site, find, on });
     this.lines = []; // the client's own: { date, when, name, parts }. Replaced, never changed in place, so draw() can tell.
     this.australia = null;
     this.opened = 0; // how many of the client's own photos were opened, for their ids
@@ -109,9 +110,9 @@ export class ShorePanel {
   say(text) { this.part("shore-message").textContent = text; }
   get map() { return this.app.getMap(); }
   get drawing() { return Boolean(this.tracer.corners || this.ruler.corners); }
-  part(name) { return this.container.querySelector(`[data-part="${name}"]`); }
-  input(name) { return this.container.querySelector(`input[name="${name}"]`); }
-  button(name) { return this.container.querySelector(`[data-action="${name}"]`); }
+  part(name) { return this.find(`[data-part="${name}"]`); }
+  input(name) { return this.find(`input[name="${name}"]`); }
+  button(name) { return this.find(`[data-action="${name}"]`); }
 
   // busy: another step is running, or another drawing tool is in use.
   refresh(busy) {
@@ -146,7 +147,7 @@ export class ShorePanel {
   // The same words here and under Maps, which has a switch for these too.
   tell(text) {
     this.told = text;
-    for (const note of [this.part("shore-note"), this.container.querySelector("[data-shore-note]")]) if (note) note.textContent = text;
+    for (const note of [this.part("shore-note"), this.find("[data-shore-note]")]) if (note) note.textContent = text;
   }
 
   // The dots have the colours of a height change, so they are left out while one shows.
@@ -209,7 +210,7 @@ export class ShorePanel {
 
   // The photo on the map now, or undefined.
   photoOn() {
-    const id = this.container.querySelector('[data-map="photos"]')?.checked && this.part("photo").value;
+    const id = this.find('[data-map="photos"]')?.checked && this.part("photo").value;
     return id ? this.on.shared.get(id) ?? PHOTOS.find((photo) => photo.id === id) : undefined;
   }
 
@@ -246,7 +247,9 @@ export class ShorePanel {
       said.textContent = ownWords(file.name, laid);
     }
     worker.terminate();
+    this.opening = null;
     if (last) this.on.opened(last);
+    this.on.changed();
   }
 
   startTrace() {
@@ -529,11 +532,34 @@ export class ShorePanel {
     this.part("shore-key").hidden = !here && this.lines.length < 2;
   }
 
-  close() {
-    this.stopLiningUp();
+  // The client has something here that clear() would take away.
+  get holds() { return Boolean(this.lines.length || this.ruler.shapes.length || this.opening || [...this.on.shared.values()].some(({ own }) => own)); }
+
+  // Forgets the client's own lines and photos. The yearly shorelines are a map, and stay.
+  clear() {
+    this.forgetPhotos();
+    this.tracer.remove();
+    this.ruler.remove();
+    this.lines = [];
+    this.lastPhoto = undefined;
+    for (const name of ["shore-lines", "shore-year"]) this.input(name).value = "";
+    for (const name of ["shore-photos-note", "own-note", "shore-result"]) this.part(name).replaceChildren();
+    this.changed();
+    this.say("");
+  }
+
+  forgetPhotos() {
     this.opening?.terminate();
     this.opening = null;
-    for (const { url } of this.on.shared.values()) if (url) URL.revokeObjectURL(url);
+    for (const [id, { own, url }] of [...this.on.shared]) {
+      if (url) URL.revokeObjectURL(url);
+      if (own) this.on.shared.delete(id);
+    }
+  }
+
+  close() {
+    this.stopLiningUp();
+    this.forgetPhotos();
     this.map?.off("moveend", this.moved);
     this.map?.off("styledata", this.redraw);
     this.tracer.remove();
