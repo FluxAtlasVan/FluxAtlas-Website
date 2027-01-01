@@ -15,7 +15,10 @@ header { position: fixed; inset: 0 0 auto; z-index: 5; height: var(--bar); paddi
   display: flex; align-items: center; justify-content: space-between; background: rgb(247 248 248 / 0.9);
   backdrop-filter: blur(12px); transition: background 0.4s, color 0.4s; }
 header.dark { background: rgb(4 8 14 / 0.6); color: #fff; }
-.brand { font-weight: 680; font-size: 19px; letter-spacing: -0.02em; text-decoration: none; }
+.brand { display: flex; align-items: center; gap: 9px; font-weight: 680; font-size: 19px; letter-spacing: -0.02em; text-decoration: none; }
+.brand img { width: auto; height: 30px; }
+.brand .on-dark, header.dark .brand img { display: none; }
+header.dark .brand .on-dark { display: block; }
 header nav { display: flex; gap: 28px; font-size: 15px; }
 header nav a { text-decoration: none; opacity: 0.8; }
 header nav a:hover { opacity: 1; text-decoration: underline; }
@@ -280,7 +283,8 @@ dd small { font-size: 0.62em; font-weight: 500; color: var(--soft); letter-spaci
 .card label { display: flex; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
 .card input { flex: none; width: 20px; height: 20px; margin-top: 3px; }
 .card .print { margin-top: 14px; }
-@media print { header, .card .print { display: none; } .card { padding: 0; max-width: none; } body { font-size: 11pt; background: #fff; } .card label { padding: 4px 0; } .card h2 { margin: 12px 0 4px; } }
+.print-logo { display: none; }
+@media print { header, .card .print { display: none; } .print-logo { display: block; float: right; width: 32mm; height: auto; margin-left: 8mm; } .card { padding: 0; max-width: none; } body { font-size: 11pt; background: #fff; } .card label { padding: 4px 0; } .card h2 { margin: 12px 0 4px; } }
 
 #yours { padding-top: 14vh; }
 .yours-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 24px 48px; margin: 28px 0 24px; }
@@ -302,6 +306,7 @@ dd small { font-size: 0.62em; font-weight: 500; color: var(--soft); letter-spaci
 footer { padding: 28px clamp(16px, 4vw, 40px); border-top: 1px solid var(--line); font-size: 14px; color: var(--soft); }
 footer p, footer details { max-width: 1160px; margin: 0 auto 8px; }
 footer summary { cursor: pointer; margin-bottom: 8px; }
+.footer-logo { display: block; width: clamp(200px, 22vw, 280px); height: auto; margin: 12px 0 28px; }
 
 #workbench { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; background: #fff; animation: rise 0.35s ease-out; }
 .workbench-bar { display: flex; align-items: center; gap: 16px; padding: 8px 14px; border-bottom: 1px solid var(--line); font-size: 15px; color: var(--soft); }
@@ -342,6 +347,7 @@ footer summary { cursor: pointer; margin-bottom: 8px; }
   .site-toggle { cursor: pointer; } .site-toggle::after { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 0 3px 10px; border: solid; border-width: 0 2px 2px 0; rotate: 45deg; }
   #site.folded { padding-bottom: 10px; } #site.folded #site-text > :not(h3) { display: none; } #site.folded h3 { margin: 0; } #site.folded .site-toggle::after { rotate: 225deg; margin-bottom: -1px; }
 }
+@media (max-width: 359px) { .brand { gap: 6px; } .brand img { height: 20px; } header .button.small { padding: 7px 9px; } }
 @media (max-width: 389px) { .dock-head { gap: 6px; } #dock #dock-fold { padding-right: 0; } #dock-name::after { margin-left: 6px; } #drivers .scale-key { gap: 5px; } #drivers .scale-key i { width: 20px; } #drivers .scale-key span:last-child { min-width: 0; } #drivers li { flex-wrap: wrap; } #dock #drivers label { flex: 1; font-size: 13px; } #drivers .scale-key { font-size: 12px; } #dock #drivers .key { margin-left: 23px; } }
 /* A phone on its side: messages stand beside the dock, not above it. */
 @media (min-width: 560px) and (max-height: 500px) {
