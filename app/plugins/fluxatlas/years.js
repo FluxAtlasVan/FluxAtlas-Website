@@ -1,10 +1,12 @@
 // "Through the years": a bar that steps through pictures of one place, year by year, on the globe and in the workbench.
 // What there is to see comes from satellites.js; this file has the slider and the buttons.
-import { picturesAt, view } from "./satellites.js";
+import { canFilm, film } from "./film.js";
+import { comparable, lastClear, lookForCloud, picturesAt, settle, view } from "./satellites.js";
 import { asPicture, cellPixels, marginFor, pixels, smoothColours } from "./smooth.js";
 
 const CLOSE = 11; // the zoom from which one place is in view
 const MOVED_KM = 4; // further than this from where we last asked, ask again
+const AHEAD = 3; // years that are checked for cloud at the same time
 const PLAY_MS = 1800; // on each picture, once it has loaded
 
 const WIDE = 512; // pixels in a tile of these pictures
@@ -27,17 +29,20 @@ export async function pastTile({ url }, { signal }) {
 // find(name) gives the parts of the bar. draw(pictures) puts exactly these on the map, each { id, source }, the last on top.
 // onYear is told the year of each picture, or null if it is not known.
 export function pictureHistory(map, { find, draw, onYear = () => {} }) {
-  const [bar, slider, title, about, play, another, again, first, last] =
-    ["bar", "slider", "title", "about", "play", "another", "again", "first", "last"].map(find);
+  const [bar, slider, title, about, play, another, again, first, last, latest, save] =
+    ["bar", "slider", "title", "about", "play", "another", "again", "first", "last", "latest", "save"].map(find);
   let on = false;
   let place = null; // where the pictures are of
   let stops = [];
   let failed = false;
+  let tideless = false; // the tide here is not known well enough to compare the pictures
   let day = 0; // which of the year's pictures
   let wanted = Infinity; // the time to stay near when the place changes. Starts with the newest
   let shown = []; // the pictures on the map. The last is on top
   let asking = null;
+  let showing = null; // what was asked for last. Whatever finishes later than that is ignored
   let playing = false;
+  let filming = null; // the video that is being made, from film.js. Playing makes it
   let timer;
   const arrived = new Set(); // ids of pictures of which at least one tile came
 
@@ -56,6 +61,8 @@ export function pictureHistory(map, { find, draw, onYear = () => {} }) {
     draw(shown);
   }
 
+  const age = ({ days }) => (days === undefined ? "" : days === 0 ? "Today. " : days === 1 ? "Yesterday. " : `${days} days ago. `);
+
   function say(heading, text, retry = false) {
     again.hidden = !retry;
     title.textContent = heading;
@@ -71,9 +78,15 @@ export function pictureHistory(map, { find, draw, onYear = () => {} }) {
   }
 
   // The picture before stays underneath until the new one has loaded, so that the map does not flash.
-  function show() {
+  async function show(stop = stops[slider.value]) {
     clearTimeout(timer);
-    const stop = stops[slider.value];
+    const { signal } = asking;
+    const mine = showing = Symbol("the picture that was asked for last");
+    if (stop.pictures && !stop.settled) say(stop.title, "Looking for a clear day…");
+    await settle(stop, place, signal).catch(() => {});
+    const one = stop.pictures?.[day % stop.pictures.length];
+    if (one && one.clear === undefined) await lookForCloud(one, place, signal).catch(() => {}); // another day, not looked at yet
+    if (signal.aborted || !on || showing !== mine) return;
     const now = view(stop, day);
     slider.setAttribute("aria-valuetext", stop.title);
     another.hidden = !(stop.pictures?.length > 1);
@@ -83,24 +96,73 @@ export function pictureHistory(map, { find, draw, onYear = () => {} }) {
     clear([before, now.id]);
     add(now);
     map.once("idle", () => {
-      if (!on || shown.at(-1)?.id !== now.id) return; // another picture was chosen meanwhile
+      if (!on || showing !== mine) return; // something else was chosen meanwhile
       clear([now.id]);
-      if (!arrived.has(now.id)) say(stop.title, "This picture could not be drawn. Try another day or year.", true);
-      else say(stop.title, now.about + (failed ? " Some satellites could not be reached." : ""));
-      if (playing) timer = setTimeout(next, PLAY_MS);
+      const drawn = arrived.has(now.id);
+      if (!drawn) say(stop.title, "This picture could not be drawn. Try another day or year.", true);
+      else say(stop.title, age(stop) + now.about + (tideless && one ? " The tide is not known well here, so it was not compared." : "") + (failed ? " Some satellites could not be reached." : ""));
+      if (!playing) return;
+      if (!filming) timer = setTimeout(next, PLAY_MS);
+      else (drawn ? filming.add(stop.title, now.about) : Promise.resolve()).then(() => next(), filmFailed);
     });
+    map.triggerRepaint(); // the picture may be on the map already, and then nothing else would end the loading
   }
 
-  function next() {
-    if (Number(slider.value) >= stops.length - 1) return setPlaying(false);
-    slider.value = Number(slider.value) + 1;
+  // While playing, years that cannot be compared are left out: another season or tide, or cloud. They can still be chosen by hand.
+  async function next(at = Number(slider.value)) {
+    const { signal } = asking;
+    const mine = showing = Symbol("the next picture");
+    while (++at < stops.length) {
+      await settle(stops[at], place, signal).catch(() => {});
+      if (!playing || signal.aborted || showing !== mine) return;
+      if (!stops[at].pictures || comparable(stops[at])) break;
+    }
+    if (at >= stops.length) return filming ? finish() : setPlaying(false);
+    slider.value = at;
     step();
+  }
+
+  // Looks for clear days in the other years meanwhile, the nearest first, so that playing does not wait for it.
+  async function lookAhead(signal) {
+    const todo = stops.filter(({ pictures }) => pictures);
+    const near = (stop) => Math.abs(stops.indexOf(stop) - slider.value);
+    await Promise.all(Array.from({ length: AHEAD }, async () => {
+      while (todo.length && !signal.aborted) {
+        const next = todo.reduce((a, b) => (near(b) < near(a) ? b : a));
+        todo.splice(todo.indexOf(next), 1);
+        await settle(next, place, signal).catch(() => {});
+      }
+    }));
   }
 
   function setPlaying(value) {
     playing = value;
     clearTimeout(timer);
     play.textContent = playing ? "Pause" : "Play";
+    if (playing) return;
+    filming?.drop();
+    filming = null;
+    save.textContent = "Save as video";
+  }
+
+  function filmFailed(error) {
+    console.error(error);
+    setPlaying(false);
+    say("Save as video", "This browser could not make the video.");
+  }
+  async function finish() {
+    const mine = filming;
+    say("Save as video", "Finishing…");
+    const file = await mine.end().catch(filmFailed);
+    if (filming !== mine) return; // it was stopped meanwhile
+    setPlaying(false);
+    if (!file) return say("Save as video", "No picture here is clear enough.");
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(file);
+    link.download = `through-the-years-${place[1].toFixed(3)}-${place[0].toFixed(3)}.${file.type.endsWith("mp4") ? "mp4" : "webm"}`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+    say("Save as video", "Saved to your downloads.");
   }
 
   function step() {
@@ -136,7 +198,7 @@ export function pictureHistory(map, { find, draw, onYear = () => {} }) {
         return { stops: [], failed: true };
       });
     if (signal.aborted || !on) return;
-    ({ stops, failed } = found);
+    ({ stops, failed, tideless } = found);
     if (!stops.length) {
       if (failed) place = null; // so that moving the map tries again
       return say("Through the years", failed ? "The picture catalogue did not answer." : "No clear pictures were found here.", failed);
@@ -149,20 +211,49 @@ export function pictureHistory(map, { find, draw, onYear = () => {} }) {
     slider.value = stops.reduce((best, stop, i) => (distance(stop) <= distance(stops[best]) ? i : best), 0);
     day = 0;
     show();
+    lookAhead(signal);
   }
 
+  latest.addEventListener("click", async () => {
+    setPlaying(false);
+    clearTimeout(timer);
+    const mine = showing = Symbol("the last clear look");
+    const { signal } = asking;
+    say("Last clear look", "Looking through the newest pictures…");
+    latest.disabled = true;
+    const found = await lastClear(place, AbortSignal.any([signal, AbortSignal.timeout(30_000)])).catch((error) => error);
+    latest.disabled = false;
+    if (signal.aborted || !on || showing !== mine) return;
+    day = 0;
+    if (found instanceof Error) say("Last clear look", "The picture catalogue did not answer. Press it again to try again.");
+    else if (found) show(found);
+    else say("Last clear look", "No picture of the last four months is clear here.");
+  });
   slider.addEventListener("input", () => { // while it is dragged, only the year changes
     setPlaying(false);
     say(stops[slider.value].title, "");
     clearTimeout(timer);
+    showing = null;
     timer = setTimeout(step, 250);
   });
   play.addEventListener("click", () => {
     if (playing) return setPlaying(false);
-    if (Number(slider.value) >= stops.length - 1) slider.value = 0;
     setPlaying(true);
-    step();
+    if (Number(slider.value) >= stops.length - 1) next(-1); else step();
   });
+  save.hidden = !canFilm();
+  save.addEventListener("click", () => {
+    if (filming) { setPlaying(false); return say("Save as video", "Stopped."); }
+    setPlaying(false);
+    setPlaying(true);
+    filming = film(map);
+    save.textContent = "Stop the video";
+    say("Save as video", "Keep the map still while the years go by…");
+    next(-1);
+  });
+  const moved = () => { if (filming) { setPlaying(false); say("Save as video", "Stopped, because the map was moved."); } };
+  map.on("movestart", moved);
+  map.on("resize", moved);
   another.addEventListener("click", () => { setPlaying(false); day++; show(); });
   again.addEventListener("click", () => {
     if (!stops.length) return look();
@@ -186,6 +277,9 @@ export function pictureHistory(map, { find, draw, onYear = () => {} }) {
       clearTimeout(timer);
       map.off("sourcedata", note);
       map.off("moveend", look);
+      map.off("movestart", moved);
+      map.off("resize", moved);
+      setPlaying(false);
     },
   };
 }

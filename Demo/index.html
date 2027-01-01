@@ -154,11 +154,15 @@
           <p class="status-line"><button type="button" id="history-again" hidden>Try again</button></p>
           <button type="button" id="history-example">Show me the Jamuna River</button>
           <div class="history-steps">
-            <button type="button" id="history-play">Play</button>
+            <button type="button" id="history-play" title="Leaves out years with cloud, or with another season or tide than most">Play</button>
             <span id="history-first"></span>
             <input type="range" id="history-slider" min="0" max="0" step="1" aria-label="Year of the picture">
             <span id="history-last"></span>
             <button type="button" id="history-another">Another day</button>
+          </div>
+          <div class="history-steps">
+            <button type="button" id="history-latest">Last clear look</button>
+            <button type="button" id="history-save">Save as video</button>
           </div>
           <div id="history-shore" hidden>
             <label><input type="checkbox" id="history-shores" checked> Yearly shorelines

@@ -64,9 +64,11 @@ const PANEL = `
       <div class="fluxatlas-years empty" data-part="years-bar" hidden>
         <p role="status"><strong data-part="years-title"></strong> <span data-part="years-about"></span></p>
         <button type="button" data-part="years-again" hidden>Try again</button>
-        <div class="fluxatlas-steps"><button type="button" data-part="years-play">Play</button> <span data-part="years-first"></span>
+        <div class="fluxatlas-steps"><button type="button" data-part="years-play" title="Leaves out years with cloud, or with another season or tide than most">Play</button> <span data-part="years-first"></span>
           <input type="range" data-part="years-slider" min="0" max="0" step="1" aria-label="Year of the picture"> <span data-part="years-last"></span>
           <button type="button" data-part="years-another">Another day</button></div>
+        <div class="fluxatlas-steps"><button type="button" data-part="years-latest">Last clear look</button>
+          <button type="button" data-part="years-save">Save as video</button></div>
       </div>
       <p class="fluxatlas-group" id="fluxatlas-top">On top</p>
       <div class="fluxatlas-chips" role="group" aria-labelledby="fluxatlas-top">
