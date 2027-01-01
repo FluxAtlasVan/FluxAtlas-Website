@@ -265,7 +265,7 @@ dd small { font-size: 0.62em; font-weight: 500; color: var(--soft); letter-spaci
 .reading { max-width: 760px; margin: auto; padding: calc(var(--bar) + 7vh) 24px 10vh; }
 .reading h1 { font-size: clamp(34px, 5vw, 56px); margin-bottom: 20px; }
 .reading h2 { font-size: 26px; margin: 44px 0 12px; }
-.reading p { margin-bottom: 14px; }
+.reading p, .reading ul:not([class]) { margin-bottom: 14px; }
 .reading .button { margin-top: 10px; }
 .facts { list-style: none; padding: 0; }
 .facts li { padding: 16px 0; border-top: 1px solid var(--line); }
